@@ -179,8 +179,8 @@ java -jar target/simple-oa-0.0.1-SNAPSHOT.jar
 
 ## 注意事项
 
-- `TestReimbursementController`（`/api/test/reimbursement`）为开发期遗留的测试端点，生产部署前建议移除或加权限约束
 - 仓库内 `application-local.yml` 属于本地私有配置，**严禁提交**（已被 gitignore）
+- 生产环境请勿暴露 `/actuator` 敏感端点到公网
 
 ---
 

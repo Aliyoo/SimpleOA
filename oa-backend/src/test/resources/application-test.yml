@@ -1,0 +1,31 @@
+# 测试环境配置
+spring:
+  datasource:
+    url: jdbc:h2:mem:testdb;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE;MODE=MySQL
+    driver-class-name: org.h2.Driver
+    username: sa
+    password: 
+  
+  jpa:
+    database-platform: org.hibernate.dialect.H2Dialect
+    hibernate:
+      ddl-auto: create-drop
+    show-sql: false
+    properties:
+      hibernate:
+        format_sql: true
+  
+  # 禁用 Flyway 迁移（测试环境使用 JPA 自动建表）
+  flyway:
+    enabled: true
+
+# JWT 配置（测试环境）
+jwt:
+  secret: test-secret-key-for-testing-purposes-only-must-be-at-least-256-bits-long
+  expiration: 86400000
+
+# 日志配置
+logging:
+  level:
+    com.example.simpleoa: DEBUG
+    org.springframework.security: DEBUG

@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>SimpleOA - 审批管理</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,typography,container-queries"></script>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@300;400;500;700&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script>
+        tailwind.config = {
+            darkMode: "class",
+            theme: {
+                extend: {
+                    colors: {
+                        primary: "#409EFF", // Element Plus Blue
+                        "primary-hover": "#66b1ff",
+                        "success": "#67c23a",
+                        "warning": "#e6a23c",
+                        "danger": "#f56c6c",
+                        "info": "#909399",
+                        "background-light": "#f0f2f5", 
+                        "background-dark": "#141414",
+                        "card-light": "#ffffff",
+                        "card-dark": "#1d1e1f",
+                        "border-light": "#dcdfe6", 
+                        "border-dark": "#4c4d4f",
+                        "text-main-light": "#303133",
+                        "text-main-dark": "#E5EAF3",
+                        "text-secondary-light": "#606266",
+                        "text-secondary-dark": "#A3A6AD",
+                        "text-placeholder": "#a8abb2",
+                    },
+                    fontFamily: {
+                        display: ["'Noto Sans SC'", "sans-serif"],
+                    },
+                },
+            },
+        };
+    </script>
+<style>::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #dcdfe6;
+            border-radius: 3px;
+        }
+        .dark ::-webkit-scrollbar-thumb {
+            background: #4c4d4f;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #c0c4cc;
+        }
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+    </style>
+</head>
+<body class="bg-background-light dark:bg-background-dark font-display text-text-main-light dark:text-text-main-dark transition-colors duration-200 h-screen flex flex-col overflow-hidden">
+<nav class="bg-card-light dark:bg-card-dark shadow-sm border-b border-border-light dark:border-border-dark px-6 h-14 flex items-center justify-between shrink-0 z-50">
+<div class="flex items-center gap-4">
+<div class="flex items-center gap-2">
+<span class="material-symbols-outlined text-primary text-2xl">verified_user</span>
+<span class="text-lg font-bold tracking-tight text-text-main-light dark:text-text-main-dark">SimpleOA</span>
+</div>
+<div class="h-4 w-px bg-border-light dark:bg-border-dark mx-2"></div>
+<h1 class="text-base font-medium text-text-main-light dark:text-text-main-dark">审批管理</h1>
+</div>
+<div class="flex items-center gap-4">
+<button class="p-1.5 rounded-full hover:bg-gray-100 dark:hover:bg-gray-700 text-text-secondary-light dark:text-text-secondary-dark transition-colors">
+<span class="material-symbols-outlined text-[20px]">notifications</span>
+</button>
+<div class="flex items-center gap-2 cursor-pointer hover:bg-gray-100 dark:hover:bg-gray-700 px-2 py-1 rounded transition-colors">
+<div class="w-7 h-7 rounded-full bg-primary/10 text-primary flex items-center justify-center text-xs font-bold border border-primary/20">
+                U
+            </div>
+<span class="text-xs font-medium">测试用户</span>
+<span class="material-symbols-outlined text-[16px] text-text-placeholder">expand_more</span>
+</div>
+</div>
+</nav>
+<main class="flex-1 flex flex-col p-4 gap-3 overflow-hidden w-full max-w-[1920px] mx-auto">
+<div class="bg-card-light dark:bg-card-dark rounded-lg border border-border-light dark:border-border-dark p-4 shadow-sm shrink-0">
+<div class="flex flex-wrap items-end gap-x-6 gap-y-3">
+<div class="flex flex-col gap-1">
+<label class="text-xs text-text-secondary-light dark:text-text-secondary-dark">创建日期</label>
+<div class="flex items-center bg-white dark:bg-card-dark rounded border border-border-light dark:border-border-dark hover:border-primary transition-colors w-64 h-8 overflow-hidden focus-within:ring-1 focus-within:ring-primary focus-within:border-primary">
+<div class="pl-2 flex items-center pointer-events-none">
+<span class="material-symbols-outlined text-text-placeholder text-[16px]">calendar_today</span>
+</div>
+<input class="block w-full border-none bg-transparent p-0 text-xs focus:ring-0 text-center text-text-main-light dark:text-text-main-dark placeholder-text-placeholder h-full" placeholder="开始日期" type="text"/>
+<span class="text-text-placeholder px-1">-</span>
+<input class="block w-full border-none bg-transparent p-0 text-xs focus:ring-0 text-center text-text-main-light dark:text-text-main-dark placeholder-text-placeholder h-full" placeholder="结束日期" type="text"/>
+</div>
+</div>
+<div class="flex flex-col gap-1 w-40">
+<label class="text-xs text-text-secondary-light dark:text-text-secondary-dark">审批状态</label>
+<div class="relative">
+<select class="appearance-none block w-full rounded border border-border-light dark:border-border-dark bg-white dark:bg-card-dark text-xs text-text-main-light dark:text-text-main-dark focus:ring-1 focus:ring-primary focus:border-primary h-8 pl-3 pr-8 transition-colors cursor-pointer">
+<option value="">全部状态</option>
+<option value="pending">待审批</option>
+<option value="approved">已通过</option>
+<option value="rejected">已拒绝</option>
+</select>
+<div class="pointer-events-none absolute inset-y-0 right-0 flex items-center px-2 text-text-placeholder">
+<span class="material-symbols-outlined text-[16px]">expand_more</span>
+</div>
+</div>
+</div>
+<div class="flex flex-col gap-1 w-48">
+<label class="text-xs text-text-secondary-light dark:text-text-secondary-dark">所属项目</label>
+<div class="relative">
+<select class="appearance-none block w-full rounded border border-border-light dark:border-border-dark bg-white dark:bg-card-dark text-xs text-text-main-light dark:text-text-main-dark focus:ring-1 focus:ring-primary focus:border-primary h-8 pl-3 pr-8 transition-colors cursor-pointer">
+<option value="">全部项目</option>
+<option value="proj1">AI数字人研发</option>
+<option value="proj2">内部管理系统</option>
+</select>
+<div class="pointer-events-none absolute inset-y-0 right-0 flex items-center px-2 text-text-placeholder">
+<span class="material-symbols-outlined text-[16px]">expand_more</span>
+</div>
+</div>
+</div>
+<div class="flex gap-2 ml-auto pb-[1px]">
+<button class="h-8 px-4 bg-primary hover:bg-primary-hover text-white rounded text-xs font-medium transition-colors flex items-center gap-1 shadow-sm shadow-blue-200 dark:shadow-none">
+<span class="material-symbols-outlined text-[16px]">search</span>
+                    查询
+                </button>
+<button class="h-8 px-4 bg-white dark:bg-transparent border border-border-light dark:border-border-dark text-text-main-light dark:text-text-main-dark hover:text-primary hover:border-primary rounded text-xs font-medium transition-colors flex items-center gap-1">
+<span class="material-symbols-outlined text-[16px]">refresh</span>
+                    重置
+                </button>
+</div>
+</div>
+</div>
+<div class="flex-1 bg-card-light dark:bg-card-dark rounded-lg border border-border-light dark:border-border-dark shadow-sm flex flex-col min-h-0 overflow-hidden">
+<div class="px-4 border-b border-border-light dark:border-border-dark flex flex-col sm:flex-row sm:items-center justify-between gap-4 shrink-0 bg-white dark:bg-card-dark h-12">
+<div class="flex items-center gap-6 overflow-x-auto no-scrollbar h-full">
+<button class="relative h-full px-1 text-sm font-medium text-primary whitespace-nowrap flex items-center">
+                    工时审批
+                    <span class="absolute bottom-0 left-0 w-full h-0.5 bg-primary rounded-t-full"></span>
+</button>
+<button class="relative h-full px-1 text-sm font-medium text-text-secondary-light dark:text-text-secondary-dark hover:text-text-main-light dark:hover:text-text-main-dark whitespace-nowrap transition-colors flex items-center">
+                    请假审批
+                </button>
+<button class="relative h-full px-1 text-sm font-medium text-text-secondary-light dark:text-text-secondary-dark hover:text-text-main-light dark:hover:text-text-main-dark whitespace-nowrap transition-colors flex items-center">
+                    出差审批
+                </button>
+<button class="relative h-full px-1 text-sm font-medium text-text-secondary-light dark:text-text-secondary-dark hover:text-text-main-light dark:hover:text-text-main-dark whitespace-nowrap transition-colors flex items-center">
+                    报销审批
+                </button>
+</div>
+<div class="flex items-center gap-3 py-1.5">
+<button class="h-8 px-3 bg-primary hover:bg-primary-hover text-white rounded text-xs font-medium flex items-center gap-1.5 transition-colors shadow-sm shadow-blue-200 dark:shadow-none">
+<span class="material-symbols-outlined text-[18px]">add</span>
+                    新建审批
+                </button>
+<div class="h-4 w-px bg-border-light dark:bg-border-dark mx-1"></div>
+<button class="h-8 px-3 bg-success hover:bg-green-600 text-white rounded text-xs font-medium flex items-center gap-1.5 transition-colors shadow-sm shadow-green-200 dark:shadow-none">
+<span class="material-symbols-outlined text-[18px]">check</span>
+                    批量通过
+                </button>
+<button class="h-8 px-3 bg-danger hover:bg-red-500 text-white rounded text-xs font-medium flex items-center gap-1.5 transition-colors shadow-sm shadow-red-200 dark:shadow-none">
+<span class="material-symbols-outlined text-[18px]">close</span>
+                    批量拒绝
+                </button>
+</div>
+</div>
+<div class="flex-1 overflow-auto relative w-full">
+<table class="min-w-full divide-y divide-border-light dark:divide-border-dark">
+<thead class="bg-[#f5f7fa] dark:bg-[#262727] sticky top-0 z-10">
+<tr>
+<th class="px-4 py-3 text-left w-12 border-b border-border-light dark:border-border-dark" scope="col">
+<input class="rounded border-border-light text-primary focus:ring-primary h-4 w-4 cursor-pointer bg-white dark:bg-card-dark dark:border-border-dark dark:checked:bg-primary" type="checkbox"/>
+</th>
+<th class="px-4 py-3 text-left text-xs font-medium text-text-secondary-light dark:text-text-secondary-dark uppercase tracking-wider border-b border-border-light dark:border-border-dark" scope="col">审批单号/标题</th>
+<th class="px-4 py-3 text-left text-xs font-medium text-text-secondary-light dark:text-text-secondary-dark uppercase tracking-wider border-b border-border-light dark:border-border-dark" scope="col">所属项目</th>
+<th class="px-4 py-3 text-left text-xs font-medium text-text-secondary-light dark:text-text-secondary-dark uppercase tracking-wider border-b border-border-light dark:border-border-dark" scope="col">日期范围</th>
+<th class="px-4 py-3 text-left text-xs font-medium text-text-secondary-light dark:text-text-secondary-dark uppercase tracking-wider border-b border-border-light dark:border-border-dark" scope="col">工时(h)</th>
+<th class="px-4 py-3 text-left text-xs font-medium text-text-secondary-light dark:text-text-secondary-dark uppercase tracking-wider border-b border-border-light dark:border-border-dark" scope="col">状态</th>
+<th class="px-4 py-3 text-left text-xs font-medium text-text-secondary-light dark:text-text-secondary-dark uppercase tracking-wider border-b border-border-light dark:border-border-dark" scope="col">申请时间</th>
+<th class="px-4 py-3 text-right text-xs font-medium text-text-secondary-light dark:text-text-secondary-dark uppercase tracking-wider border-b border-border-light dark:border-border-dark" scope="col">操作</th>
+</tr>
+</thead>
+<tbody class="bg-white dark:bg-card-dark divide-y divide-border-light dark:divide-border-dark">
+<tr>
+<td class="px-6 py-24 text-center" colspan="8">
+<div class="flex flex-col items-center justify-center">
+<svg class="w-32 h-32 text-gray-200 dark:text-gray-700 mb-4" fill="none" viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg">
+<path d="M25 35h50v40H25V35z" fill="currentColor" fill-opacity="0.05"></path>
+<path d="M30 42h40v4H30v-4zm0 10h30v4H30v-4zm0 10h20v4H30v-4z" fill="currentColor" fill-opacity="0.2"></path>
+<rect height="40" rx="4" stroke="currentColor" stroke-width="2" width="50" x="25" y="35"></rect>
+<circle cx="68" cy="70" fill="white" r="14" stroke="currentColor" stroke-width="2"></circle>
+<path d="M78 80l5 5" stroke="currentColor" stroke-linecap="round" stroke-width="2"></path>
+<path d="M68 64v6m0 0v6m0-6h6m-6 0h-6" stroke="currentColor" stroke-linecap="round" stroke-width="2"></path>
+</svg>
+<p class="text-text-secondary-light dark:text-text-secondary-dark text-sm">暂无数据</p>
+</div>
+</td>
+</tr>
+</tbody>
+</table>
+</div>
+<div class="px-4 py-2 border-t border-border-light dark:border-border-dark bg-white dark:bg-card-dark flex items-center justify-between shrink-0 h-12">
+<div class="text-xs text-text-secondary-light dark:text-text-secondary-dark">
+                共 0 条
+             </div>
+<nav class="flex items-center gap-2">
+<button class="w-7 h-7 flex items-center justify-center rounded hover:bg-gray-100 dark:hover:bg-gray-800 text-text-secondary-light dark:text-text-secondary-dark transition-colors disabled:opacity-50" disabled="">
+<span class="material-symbols-outlined text-[18px]">chevron_left</span>
+</button>
+<button class="w-7 h-7 flex items-center justify-center text-xs rounded bg-primary text-white font-medium">1</button>
+<button class="w-7 h-7 flex items-center justify-center rounded hover:bg-gray-100 dark:hover:bg-gray-800 text-text-secondary-light dark:text-text-secondary-dark transition-colors disabled:opacity-50" disabled="">
+<span class="material-symbols-outlined text-[18px]">chevron_right</span>
+</button>
+<div class="ml-2">
+<select class="bg-transparent text-xs border border-border-light dark:border-border-dark rounded px-2 py-1 text-text-secondary-light focus:border-primary focus:ring-0 cursor-pointer">
+<option>10 条/页</option>
+<option>20 条/页</option>
+<option>50 条/页</option>
+</select>
+</div>
+</nav>
+</div>
+</div>
+</main>
+
+</body></html>

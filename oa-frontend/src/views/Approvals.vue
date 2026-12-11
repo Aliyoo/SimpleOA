@@ -1,0 +1,1110 @@
+<template>
+  <div class="approvals-container oa-page-container">
+    <div class="oa-page-content">
+      <!-- 筛选条件区域 -->
+      <div class="filter-container oa-filter-card">
+        <el-form :inline="true" :model="filterForm" class="filter-form">
+          <!-- 日期范围筛选 -->
+          <el-form-item label="创建日期">
+            <el-date-picker
+              v-model="filterForm.dateRange"
+              type="daterange"
+              range-separator="至"
+              start-placeholder="开始日期"
+              end-placeholder="结束日期"
+              format="YYYY-MM-DD"
+              value-format="YYYY-MM-DD"
+              :shortcuts="dateShortcuts"
+              style="width: 320px"
+            />
+          </el-form-item>
+
+          <!-- 审批状态筛选 -->
+          <el-form-item label="审批状态">
+            <el-select v-model="filterForm.status" placeholder="全部状态" clearable style="width: 150px">
+              <el-option label="待审批" value="PENDING" />
+              <el-option label="已通过" value="APPROVED" />
+              <el-option label="已驳回待修改" value="RETURNED" />
+              <el-option label="已拒绝" value="REJECTED" />
+            </el-select>
+          </el-form-item>
+
+          <!-- 项目筛选 -->
+          <el-form-item v-if="activeTab === 'WORKTIME'" label="项目">
+            <el-select
+              v-model="filterForm.projectId"
+              placeholder="全部项目"
+              clearable
+              style="width: 200px"
+              :loading="projects.length === 0"
+            >
+              <el-option v-for="project in projects" :key="project.id" :label="project.name" :value="project.id" />
+              <template #empty>
+                <p class="select-empty-text">{{ projects.length === 0 ? '加载项目列表中...' : '没有匹配的项目' }}</p>
+              </template>
+            </el-select>
+          </el-form-item>
+
+          <!-- 搜索按钮 -->
+          <el-form-item>
+            <el-button type="primary" @click="handleFilter">搜索</el-button>
+            <el-button @click="resetFilter">重置</el-button>
+          </el-form-item>
+        </el-form>
+      </div>
+
+      <!-- 操作按钮区域 -->
+      <div class="operation-container">
+        <el-button type="primary" @click="handleCreate">新建审批</el-button>
+        <el-button type="success" :disabled="selectedApprovals.length === 0" @click="handleBatchApprove"
+          >批量通过</el-button
+        >
+        <el-button type="danger" :disabled="selectedApprovals.length === 0" @click="handleBatchReject"
+          >批量拒绝</el-button
+        >
+      </div>
+
+      <!-- TAB区域 -->
+      <el-tabs v-model="activeTab" @tab-change="handleTabChange">
+        <!-- 工时审批 -->
+        <el-tab-pane label="工时审批" name="WORKTIME">
+          <div class="oa-table-card">
+            <BaseTable
+              class="desktop-approval-table"
+              v-loading="loading"
+              :data="getApprovalsByType('WORKTIME')"
+              :columns="worktimeColumns"
+              :show-selection="true"
+              :selectable="isSelectable"
+              :show-action-column="true"
+              action-column-width="180"
+              action-column-fixed="right"
+              :current-page="currentPage"
+              :page-size="pageSize"
+              :total="getApprovalsTotalByType('WORKTIME')"
+              :show-pagination="getApprovalsTotalByType('WORKTIME') > 0"
+              @selection-change="handleSelectionChange"
+              @page-change="handleCurrentChange"
+              @size-change="handleSizeChange"
+            >
+              <template #worktimeTitle="{ row }">
+                {{ getApprovalTitle(row) }}
+              </template>
+              <template #worktimeProject="{ row }">
+                <template v-if="row.workTimeRecord && row.workTimeRecord.project">
+                  {{ row.workTimeRecord.project.name }}
+                </template>
+              </template>
+              <template #worktimeDate="{ row }">
+                <template v-if="row.workTimeRecord && row.workTimeRecord.date">
+                  {{ formatDate(row.workTimeRecord.date) }}
+                </template>
+              </template>
+              <template #worktimeHours="{ row }">
+                <template v-if="row.workTimeRecord && row.workTimeRecord.hours">
+                  {{ row.workTimeRecord.hours }} 小时
+                </template>
+              </template>
+              <template #worktimeStatus="{ row }">
+                <el-tag :type="getStatusTagType(row.status)">
+                  {{ getStatusText(row.status) }}
+                </el-tag>
+              </template>
+              <template #worktimeCreateTime="{ row }">
+                {{ formatDateTime(row.createTime) }}
+              </template>
+              <template #action="{ row }">
+                <el-button size="small" @click="handleView(row)">查看</el-button>
+                <el-button v-if="row.status === 'PENDING'" size="small" type="success" @click="handleApprove(row)"
+                  >同意</el-button
+                >
+                <el-button v-if="row.status === 'PENDING'" size="small" type="danger" @click="handleReject(row)"
+                  >拒绝</el-button
+                >
+              </template>
+            </BaseTable>
+            <MobileApprovalCards
+              :approvals="getApprovalsByType('WORKTIME')"
+              request-type="WORKTIME"
+              :selected-approvals="selectedApprovals"
+              :loading="loading"
+              :current-page="currentPage"
+              :page-size="pageSize"
+              :total="getApprovalsTotalByType('WORKTIME')"
+              :format-date="formatDate"
+              :format-date-time="formatDateTime"
+              :format-money="formatMoney"
+              @selection-change="handleSelectionChange"
+              @view="handleView"
+              @approve="handleApprove"
+              @reject="handleReject"
+              @page-change="handleCurrentChange"
+            />
+          </div>
+        </el-tab-pane>
+
+        <!-- 请假审批 -->
+        <el-tab-pane label="请假审批" name="LEAVE">
+          <div class="oa-table-card">
+            <BaseTable
+              class="desktop-approval-table"
+              v-loading="loading"
+              :data="getApprovalsByType('LEAVE')"
+              :columns="leaveColumns"
+              :show-selection="true"
+              :selectable="isSelectable"
+              :show-action-column="true"
+              action-column-width="180"
+              action-column-fixed="right"
+              :current-page="currentPage"
+              :page-size="pageSize"
+              :total="getApprovalsTotalByType('LEAVE')"
+              :show-pagination="getApprovalsTotalByType('LEAVE') > 0"
+              @selection-change="handleSelectionChange"
+              @page-change="handleCurrentChange"
+              @size-change="handleSizeChange"
+            >
+              <template #leaveTitle="{ row }">
+                {{ getApprovalTitle(row) }}
+              </template>
+              <template #leaveType="{ row }">
+                <template v-if="row.leaveRequest">
+                  {{ row.leaveRequest.type || '' }}
+                </template>
+              </template>
+              <template #leaveStartDate="{ row }">
+                <template v-if="row.leaveRequest && row.leaveRequest.startDate">
+                  {{ formatDate(row.leaveRequest.startDate) }}
+                </template>
+              </template>
+              <template #leaveEndDate="{ row }">
+                <template v-if="row.leaveRequest && row.leaveRequest.endDate">
+                  {{ formatDate(row.leaveRequest.endDate) }}
+                </template>
+              </template>
+              <template #leaveStatus="{ row }">
+                <el-tag :type="getStatusTagType(row.status)">
+                  {{ getStatusText(row.status) }}
+                </el-tag>
+              </template>
+              <template #leaveCreateTime="{ row }">
+                {{ formatDateTime(row.createTime) }}
+              </template>
+              <template #action="{ row }">
+                <el-button size="small" @click="handleView(row)">查看</el-button>
+                <el-button v-if="row.status === 'PENDING'" size="small" type="success" @click="handleApprove(row)"
+                  >同意</el-button
+                >
+                <el-button v-if="row.status === 'PENDING'" size="small" type="danger" @click="handleReject(row)"
+                  >拒绝</el-button
+                >
+              </template>
+            </BaseTable>
+            <MobileApprovalCards
+              :approvals="getApprovalsByType('LEAVE')"
+              request-type="LEAVE"
+              :selected-approvals="selectedApprovals"
+              :loading="loading"
+              :current-page="currentPage"
+              :page-size="pageSize"
+              :total="getApprovalsTotalByType('LEAVE')"
+              :format-date="formatDate"
+              :format-date-time="formatDateTime"
+              :format-money="formatMoney"
+              @selection-change="handleSelectionChange"
+              @view="handleView"
+              @approve="handleApprove"
+              @reject="handleReject"
+              @page-change="handleCurrentChange"
+            />
+          </div>
+        </el-tab-pane>
+
+        <!-- 出差审批 -->
+        <el-tab-pane label="出差审批" name="BUSINESS_TRIP">
+          <div class="oa-table-card">
+            <BaseTable
+              class="desktop-approval-table"
+              v-loading="loading"
+              :data="getApprovalsByType('BUSINESS_TRIP')"
+              :columns="businessTripColumns"
+              :show-selection="true"
+              :selectable="isSelectable"
+              :show-action-column="true"
+              action-column-width="180"
+              action-column-fixed="right"
+              :current-page="currentPage"
+              :page-size="pageSize"
+              :total="getApprovalsTotalByType('BUSINESS_TRIP')"
+              :show-pagination="getApprovalsTotalByType('BUSINESS_TRIP') > 0"
+              @selection-change="handleSelectionChange"
+              @page-change="handleCurrentChange"
+              @size-change="handleSizeChange"
+            >
+              <template #tripTitle="{ row }">
+                {{ getApprovalTitle(row) }}
+              </template>
+              <template #tripDestination="{ row }">
+                <template v-if="row.businessTripRequest">
+                  {{ row.businessTripRequest.destination || '' }}
+                </template>
+              </template>
+              <template #tripStartDate="{ row }">
+                <template v-if="row.businessTripRequest && row.businessTripRequest.startDate">
+                  {{ formatDate(row.businessTripRequest.startDate) }}
+                </template>
+              </template>
+              <template #tripEndDate="{ row }">
+                <template v-if="row.businessTripRequest && row.businessTripRequest.endDate">
+                  {{ formatDate(row.businessTripRequest.endDate) }}
+                </template>
+              </template>
+              <template #tripStatus="{ row }">
+                <el-tag :type="getStatusTagType(row.status)">
+                  {{ getStatusText(row.status) }}
+                </el-tag>
+              </template>
+              <template #tripCreateTime="{ row }">
+                {{ formatDateTime(row.createTime) }}
+              </template>
+              <template #action="{ row }">
+                <el-button size="small" @click="handleView(row)">查看</el-button>
+                <el-button v-if="row.status === 'PENDING'" size="small" type="success" @click="handleApprove(row)"
+                  >同意</el-button
+                >
+                <el-button v-if="row.status === 'PENDING'" size="small" type="danger" @click="handleReject(row)"
+                  >拒绝</el-button
+                >
+              </template>
+            </BaseTable>
+            <MobileApprovalCards
+              :approvals="getApprovalsByType('BUSINESS_TRIP')"
+              request-type="BUSINESS_TRIP"
+              :selected-approvals="selectedApprovals"
+              :loading="loading"
+              :current-page="currentPage"
+              :page-size="pageSize"
+              :total="getApprovalsTotalByType('BUSINESS_TRIP')"
+              :format-date="formatDate"
+              :format-date-time="formatDateTime"
+              :format-money="formatMoney"
+              @selection-change="handleSelectionChange"
+              @view="handleView"
+              @approve="handleApprove"
+              @reject="handleReject"
+              @page-change="handleCurrentChange"
+            />
+          </div>
+        </el-tab-pane>
+
+        <!-- 报销审批 -->
+        <el-tab-pane label="报销审批" name="REIMBURSEMENT">
+          <div class="oa-table-card">
+            <BaseTable
+              class="desktop-approval-table"
+              v-loading="loading"
+              :data="getApprovalsByType('REIMBURSEMENT')"
+              :columns="reimbursementColumns"
+              :show-selection="true"
+              :selectable="isSelectable"
+              :show-action-column="true"
+              action-column-width="260"
+              action-column-fixed="right"
+              :current-page="currentPage"
+              :page-size="pageSize"
+              :total="getApprovalsTotalByType('REIMBURSEMENT')"
+              :show-pagination="getApprovalsTotalByType('REIMBURSEMENT') > 0"
+              @selection-change="handleSelectionChange"
+              @page-change="handleCurrentChange"
+              @size-change="handleSizeChange"
+            >
+              <template #reimbTitle="{ row }">
+                <template v-if="row.reimbursementRequest">
+                  {{ row.reimbursementRequest.title || '' }}
+                </template>
+              </template>
+              <template #reimbAmount="{ row }">
+                <template v-if="row.reimbursementRequest && row.reimbursementRequest.totalAmount">
+                  <span class="amount-text">
+                    {{ formatMoney(row.reimbursementRequest.totalAmount) }}
+                  </span>
+                </template>
+              </template>
+              <template #reimbApplicant="{ row }">
+                <template v-if="row.reimbursementRequest && row.reimbursementRequest.applicant">
+                  {{ row.reimbursementRequest.applicant.realName || row.reimbursementRequest.applicant.username }}
+                </template>
+              </template>
+              <template #reimbProject="{ row }">
+                <template v-if="row.reimbursementRequest && row.reimbursementRequest.project">
+                  {{ row.reimbursementRequest.project.name || '无' }}
+                </template>
+                <template v-else>无</template>
+              </template>
+              <template #reimbStatus="{ row }">
+                <el-tag :type="getStatusTagType(getActualStatus(row))">
+                  {{ getStatusText(getActualStatus(row)) }}
+                </el-tag>
+              </template>
+              <template #reimbCreateTime="{ row }">
+                {{ formatDateTime(row.createTime) }}
+              </template>
+              <template #action="{ row }">
+                <el-button size="small" @click="handleView(row)">查看</el-button>
+                <el-button v-if="row.status === 'PENDING'" size="small" type="success" @click="handleApprove(row)"
+                  >同意</el-button
+                >
+                <el-button v-if="row.status === 'PENDING'" size="small" type="warning" @click="handleReturn(row)"
+                  >驳回修改</el-button
+                >
+                <el-button v-if="row.status === 'PENDING'" size="small" type="danger" @click="handleReject(row)"
+                  >拒绝</el-button
+                >
+              </template>
+            </BaseTable>
+            <MobileApprovalCards
+              :approvals="getApprovalsByType('REIMBURSEMENT')"
+              request-type="REIMBURSEMENT"
+              :selected-approvals="selectedApprovals"
+              :loading="loading"
+              :current-page="currentPage"
+              :page-size="pageSize"
+              :total="getApprovalsTotalByType('REIMBURSEMENT')"
+              :format-date="formatDate"
+              :format-date-time="formatDateTime"
+              :format-money="formatMoney"
+              @selection-change="handleSelectionChange"
+              @view="handleView"
+              @approve="handleApprove"
+              @return="handleReturn"
+              @reject="handleReject"
+              @page-change="handleCurrentChange"
+            />
+          </div>
+        </el-tab-pane>
+      </el-tabs>
+    </div>
+
+    <!-- 报销详情弹框 -->
+    <ReimbursementDetail
+      v-if="detailDialogVisible"
+      :visible="detailDialogVisible"
+      :reimbursement="currentApprovalDetail"
+      @close="closeDetailDialog"
+    />
+  </div>
+</template>
+
+<script setup>
+import { ref, computed, onMounted, defineAsyncComponent } from 'vue'
+import { useRouter } from 'vue-router'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import api from '../utils/axios'
+import { BaseTable, MobileApprovalCards } from '../components'
+import { formatMoney, formatDate, formatReimbursementStatus, getReimbursementStatusTagType } from '../utils/format.js'
+
+// 懒加载组件
+const ReimbursementDetail = defineAsyncComponent(() => import('./ReimbursementDetail.vue'))
+
+const router = useRouter()
+const approvals = ref([])
+const projects = ref([])
+const loading = ref(false)
+const approvalTable = ref(null)
+const selectedApprovals = ref([])
+
+// 分页相关
+const currentPage = ref(1)
+const pageSize = ref(10)
+const totalCount = ref(0)
+
+// TAB相关
+const activeTab = ref('WORKTIME')
+
+// 筛选表单
+const filterForm = ref({
+  dateRange: [],
+  requestType: '',
+  status: '',
+  projectId: ''
+})
+
+const worktimeColumns = [
+  { prop: 'title', label: '审批标题', minWidth: 180, slot: 'worktimeTitle' },
+  { prop: 'project', label: '项目', minWidth: 120, slot: 'worktimeProject' },
+  { prop: 'date', label: '日期', width: 100, slot: 'worktimeDate' },
+  { prop: 'details', label: '工时', minWidth: 100, slot: 'worktimeHours' },
+  { prop: 'status', label: '状态', width: 90, slot: 'worktimeStatus' },
+  { prop: 'createTime', label: '创建时间', width: 160, slot: 'worktimeCreateTime' }
+]
+
+const leaveColumns = [
+  { prop: 'title', label: '审批标题', minWidth: 180, slot: 'leaveTitle' },
+  { prop: 'leaveType', label: '请假类型', width: 100, slot: 'leaveType' },
+  { prop: 'startDate', label: '开始日期', width: 100, slot: 'leaveStartDate' },
+  { prop: 'endDate', label: '结束日期', width: 100, slot: 'leaveEndDate' },
+  { prop: 'status', label: '状态', width: 90, slot: 'leaveStatus' },
+  { prop: 'createTime', label: '创建时间', width: 160, slot: 'leaveCreateTime' }
+]
+
+const businessTripColumns = [
+  { prop: 'title', label: '审批标题', minWidth: 180, slot: 'tripTitle' },
+  { prop: 'destination', label: '目的地', minWidth: 120, slot: 'tripDestination' },
+  { prop: 'startDate', label: '开始日期', width: 100, slot: 'tripStartDate' },
+  { prop: 'endDate', label: '结束日期', width: 100, slot: 'tripEndDate' },
+  { prop: 'status', label: '状态', width: 90, slot: 'tripStatus' },
+  { prop: 'createTime', label: '创建时间', width: 160, slot: 'tripCreateTime' }
+]
+
+const reimbursementColumns = [
+  { prop: 'reimbursementRequest.title', label: '报销标题', minWidth: 180, slot: 'reimbTitle' },
+  { prop: 'reimbursementRequest.totalAmount', label: '报销金额', width: 120, slot: 'reimbAmount' },
+  { prop: 'reimbursementRequest.applicant', label: '申请人', width: 120, slot: 'reimbApplicant' },
+  { prop: 'reimbursementRequest.project', label: '所属项目', width: 150, slot: 'reimbProject' },
+  { prop: 'status', label: '状态', width: 120, slot: 'reimbStatus' },
+  { prop: 'createTime', label: '创建时间', width: 160, slot: 'reimbCreateTime' }
+]
+
+// 日期快捷选项
+const dateShortcuts = [
+  {
+    text: '最近一周',
+    value: () => {
+      const end = new Date()
+      const start = new Date()
+      start.setTime(start.getTime() - 3600 * 1000 * 24 * 7)
+      return [start, end]
+    }
+  },
+  {
+    text: '最近一个月',
+    value: () => {
+      const end = new Date()
+      const start = new Date()
+      start.setTime(start.getTime() - 3600 * 1000 * 24 * 30)
+      return [start, end]
+    }
+  },
+  {
+    text: '最近三个月',
+    value: () => {
+      const end = new Date()
+      const start = new Date()
+      start.setTime(start.getTime() - 3600 * 1000 * 24 * 90)
+      return [start, end]
+    }
+  }
+]
+
+// 根据筛选条件过滤审批列表
+const filteredApprovals = computed(() => {
+  let result = [...approvals.value]
+
+  // 按审批类型筛选
+  if (filterForm.value.requestType) {
+    result = result.filter((item) => item.requestType === filterForm.value.requestType)
+  }
+
+  // 按状态筛选
+  if (filterForm.value.status) {
+    result = result.filter((item) => item.status === filterForm.value.status)
+  }
+
+  // 按日期范围筛选
+  if (filterForm.value.dateRange && filterForm.value.dateRange.length === 2) {
+    const startDate = new Date(filterForm.value.dateRange[0])
+    const endDate = new Date(filterForm.value.dateRange[1])
+    endDate.setHours(23, 59, 59, 999) // 设置为当天结束时间
+
+    result = result.filter((item) => {
+      const createTime = new Date(item.createTime)
+      return createTime >= startDate && createTime <= endDate
+    })
+  }
+
+  // 按项目筛选（仅工时审批）
+  if (filterForm.value.projectId && filterForm.value.requestType === 'WORKTIME') {
+    result = result.filter(
+      (item) =>
+        item.workTimeRecord &&
+        item.workTimeRecord.project &&
+        item.workTimeRecord.project.id === filterForm.value.projectId
+    )
+  }
+
+  // 更新总数
+  totalCount.value = result.length
+
+  // 分页处理
+  const startIndex = (currentPage.value - 1) * pageSize.value
+  const endIndex = startIndex + pageSize.value
+
+  return result.slice(startIndex, endIndex)
+})
+
+// 获取审批列表（使用后端分页）
+const fetchApprovals = async () => {
+  loading.value = true
+  try {
+    // 构建查询参数
+    const params = {
+      page: currentPage.value - 1, // 后端分页从0开始
+      size: pageSize.value,
+      requestType: activeTab.value // 添加当前TAB的requestType
+    }
+
+    if (filterForm.value.status) {
+      params.status = filterForm.value.status
+    }
+
+    if (filterForm.value.dateRange && filterForm.value.dateRange.length === 2) {
+      params.startDate = filterForm.value.dateRange[0]
+      params.endDate = filterForm.value.dateRange[1]
+    }
+
+    if (filterForm.value.projectId && activeTab.value === 'WORKTIME') {
+      params.projectId = filterForm.value.projectId
+    }
+
+    // 使用分页端点
+    const response = await api.get('/api/approval/my-approvals/paged', { params })
+
+    // 更新数据
+    approvals.value = response.data.content
+    totalCount.value = response.data.totalElements
+
+    // 审批数据加载成功
+  } catch (error) {
+    console.error('获取审批列表失败:', error)
+    ElMessage.error('获取审批列表失败: ' + error.message)
+  } finally {
+    loading.value = false
+  }
+}
+
+// 获取项目列表（用于筛选）
+const fetchProjects = async () => {
+  try {
+    // 尝试获取项目列表
+    const response = await api.get('/api/projects')
+    projects.value = response.data
+    // 成功获取项目列表
+  } catch (error) {
+    console.error('获取项目列表失败:', error)
+
+    // 如果获取项目列表失败，尝试从审批列表中提取项目信息
+    setTimeout(() => {
+      if (approvals.value && approvals.value.length > 0) {
+        const projectMap = new Map()
+
+        // 从审批列表中提取项目信息
+        approvals.value.forEach((approval) => {
+          if (approval.requestType === 'WORKTIME' && approval.workTimeRecord && approval.workTimeRecord.project) {
+            const project = approval.workTimeRecord.project
+            if (project.id && project.name) {
+              projectMap.set(project.id, project)
+            }
+          }
+        })
+
+        // 转换为数组
+        projects.value = Array.from(projectMap.values())
+        // 从审批列表中提取项目信息
+      }
+    }, 500) // 延迟执行，确保审批列表已加载
+  }
+}
+
+const handleCreate = () => {
+  // 显示选择对话框
+  ElMessageBox.confirm('请选择要创建的审批类型', '创建审批', {
+    confirmButtonText: '工时申请',
+    cancelButtonText: '请假申请',
+    distinguishCancelAndClose: true,
+    type: 'info'
+  })
+    .then(() => {
+      // 跳转到工时管理页面
+      router.push('/time-management')
+    })
+    .catch((action) => {
+      if (action === 'cancel') {
+        // 跳转到请假管理页面
+        router.push('/leave-management')
+      }
+    })
+}
+
+// 详情对话框状态
+const detailDialogVisible = ref(false)
+const currentApprovalDetail = ref(null)
+const detailLoading = ref(false)
+
+const handleView = async (approval) => {
+  if (approval.requestType === 'REIMBURSEMENT' && approval.reimbursementRequest) {
+    try {
+      detailLoading.value = true
+      detailDialogVisible.value = true
+
+      // 获取详细的报销信息
+      const response = await api.get(`/api/oa/reimbursement/${approval.reimbursementRequest.id}`)
+      currentApprovalDetail.value = {
+        ...(response.data.data || response.data),
+        approvalInfo: approval
+      }
+    } catch (error) {
+      console.error('获取报销详情失败:', error)
+      ElMessage.error('获取报销详情失败: ' + (error.response?.data?.message || error.message))
+      detailDialogVisible.value = false
+    } finally {
+      detailLoading.value = false
+    }
+  } else {
+    ElMessage.warning('查看功能目前仅支持报销审批')
+  }
+}
+
+// 关闭详情对话框
+const closeDetailDialog = () => {
+  detailDialogVisible.value = false
+  currentApprovalDetail.value = null
+}
+
+const handleApprove = async (approval) => {
+  try {
+    // 更新审批流程状态
+    await api.put(`/api/approval/${approval.id}?status=APPROVED`)
+
+    // 如果是工时审批，同时更新工时记录状态
+    if (approval.requestType === 'WORKTIME' && approval.workTimeRecord && approval.workTimeRecord.id) {
+      try {
+        await api.put(`/api/worktime/approve/${approval.workTimeRecord.id}`)
+        // 工时记录状态已更新
+      } catch (workTimeError) {
+        console.error('更新工时记录状态失败:', workTimeError)
+      }
+    }
+
+    // 刷新审批列表
+    await fetchApprovals()
+    ElMessage.success('已通过审批')
+  } catch (error) {
+    console.error('审批操作失败:', error)
+    ElMessage.error('操作失败: ' + error.message)
+  }
+}
+
+const handleReject = async (approval) => {
+  try {
+    // 弹出确认对话框,输入拒绝原因
+    const { value: comment } = await ElMessageBox.prompt('请输入拒绝原因', '拒绝审批', {
+      confirmButtonText: '确定',
+      cancelButtonText: '取消',
+      inputPlaceholder: '请输入拒绝原因',
+      inputType: 'textarea',
+      inputValidator: (value) => {
+        if (!value || !value.trim()) {
+          return '拒绝原因不能为空'
+        }
+        return true
+      }
+    })
+
+    // 更新审批流程状态,传递拒绝原因
+    await api.put(`/api/approval/${approval.id}?status=REJECTED&comment=${encodeURIComponent(comment)}`)
+
+    // 刷新审批列表
+    await fetchApprovals()
+    ElMessage.success('已拒绝审批')
+  } catch (error) {
+    if (error !== 'cancel') {
+      console.error('审批操作失败:', error)
+      ElMessage.error('操作失败: ' + (error.response?.data?.message || error.message))
+    }
+  }
+}
+
+// 驳回修改(仅报销审批)
+const handleReturn = async (approval) => {
+  try {
+    // 弹出确认对话框,输入驳回原因
+    const { value: comment } = await ElMessageBox.prompt(
+      '请输入驳回原因，申请人可以根据您的意见修改后重新提交',
+      '驳回修改',
+      {
+        confirmButtonText: '确定',
+        cancelButtonText: '取消',
+        inputPlaceholder: '例如：请补充差旅费的详细说明',
+        inputType: 'textarea',
+        inputValidator: (value) => {
+          if (!value || !value.trim()) {
+            return '驳回原因不能为空'
+          }
+          return true
+        }
+      }
+    )
+
+    // 在comment前添加RETURN:前缀,让后端识别为驳回修改
+    const returnComment = `RETURN:${comment}`
+
+    // 更新审批流程状态
+    await api.put(`/api/approval/${approval.id}?status=REJECTED&comment=${encodeURIComponent(returnComment)}`)
+
+    // 刷新审批列表
+    await fetchApprovals()
+    ElMessage.success('已驳回修改,申请人可重新编辑提交')
+  } catch (error) {
+    if (error !== 'cancel') {
+      console.error('审批操作失败:', error)
+      ElMessage.error('操作失败: ' + (error.response?.data?.message || error.message))
+    }
+  }
+}
+
+// 批量审批通过
+const handleBatchApprove = async () => {
+  if (selectedApprovals.value.length === 0) {
+    ElMessage.warning('请先选择要审批的记录')
+    return
+  }
+
+  try {
+    // 确认操作
+    await ElMessageBox.confirm(`确定要批量通过选中的 ${selectedApprovals.value.length} 条审批记录吗？`, '批量审批', {
+      confirmButtonText: '确定',
+      cancelButtonText: '取消',
+      type: 'warning'
+    })
+
+    loading.value = true
+    const pendingApprovals = selectedApprovals.value.filter((item) => item.status === 'PENDING')
+
+    if (pendingApprovals.length === 0) {
+      ElMessage.warning('选中的记录中没有待审批的记录')
+      loading.value = false
+      return
+    }
+
+    // 使用批量审批API
+    const approvalIds = pendingApprovals.map((approval) => approval.id)
+    const response = await api.post('/api/approval/batch-approve', approvalIds)
+    // 批量审批成功
+
+    // 刷新审批列表
+    await fetchApprovals()
+    ElMessage.success(`已批量通过 ${pendingApprovals.length} 条审批`)
+  } catch (error) {
+    if (error !== 'cancel') {
+      console.error('批量审批操作失败:', error)
+      ElMessage.error('批量审批失败: ' + (error.message || '未知错误'))
+    }
+  } finally {
+    loading.value = false
+  }
+}
+
+// 批量审批拒绝
+const handleBatchReject = async () => {
+  if (selectedApprovals.value.length === 0) {
+    ElMessage.warning('请先选择要审批的记录')
+    return
+  }
+
+  try {
+    // 确认操作
+    await ElMessageBox.confirm(`确定要批量拒绝选中的 ${selectedApprovals.value.length} 条审批记录吗？`, '批量审批', {
+      confirmButtonText: '确定',
+      cancelButtonText: '取消',
+      type: 'warning'
+    })
+
+    loading.value = true
+    const pendingApprovals = selectedApprovals.value.filter((item) => item.status === 'PENDING')
+
+    if (pendingApprovals.length === 0) {
+      ElMessage.warning('选中的记录中没有待审批的记录')
+      loading.value = false
+      return
+    }
+
+    // 使用批量审批API
+    const approvalIds = pendingApprovals.map((approval) => approval.id)
+    const response = await api.post('/api/approval/batch-reject', approvalIds)
+    // 批量拒绝成功
+
+    // 刷新审批列表
+    await fetchApprovals()
+    ElMessage.success(`已批量拒绝 ${pendingApprovals.length} 条审批`)
+  } catch (error) {
+    if (error !== 'cancel') {
+      console.error('批量审批操作失败:', error)
+      ElMessage.error('批量审批失败: ' + (error.message || '未知错误'))
+    }
+  } finally {
+    loading.value = false
+  }
+}
+
+// 表格选择变更事件
+const handleSelectionChange = (selection) => {
+  selectedApprovals.value = selection
+}
+
+// 判断行是否可选择（只有待审批的记录可以选择）
+const isSelectable = (row) => {
+  return row.status === 'PENDING'
+}
+
+// 筛选处理
+const handleFilter = () => {
+  currentPage.value = 1 // 重置到第一页
+  fetchApprovals() // 重新获取数据
+}
+
+// 重置筛选条件
+const resetFilter = () => {
+  filterForm.value = {
+    dateRange: [],
+    requestType: '',
+    status: '',
+    projectId: ''
+  }
+  currentPage.value = 1 // 重置到第一页
+  fetchApprovals() // 重新获取数据
+}
+
+// 分页大小变更
+const handleSizeChange = (val) => {
+  pageSize.value = val
+  currentPage.value = 1 // 重置到第一页
+  fetchApprovals() // 重新获取数据
+}
+
+// 当前页变更
+const handleCurrentChange = (val) => {
+  currentPage.value = val
+  fetchApprovals() // 重新获取数据
+}
+
+// 辅助函数，用于获取审批标题
+const getApprovalTitle = (approval) => {
+  if (approval.workTimeRecord) {
+    return `工时审批 - ${approval.workTimeRecord.user?.realName || approval.workTimeRecord.user?.username || '未知用户'}`
+  } else if (approval.leaveRequest) {
+    return `请假审批 - ${approval.leaveRequest.applicant?.realName || approval.leaveRequest.applicant?.username || '未知用户'}`
+  } else if (approval.businessTripRequest) {
+    return `出差审批 - ${approval.businessTripRequest.applicant?.realName || approval.businessTripRequest.applicant?.username || '未知用户'}`
+  } else if (approval.reimbursementRequest) {
+    const title = approval.reimbursementRequest.title ? ` - ${approval.reimbursementRequest.title}` : ''
+    return `报销审批 - ${approval.reimbursementRequest.applicant?.realName || approval.reimbursementRequest.applicant?.username || '未知用户'}${title}`
+  } else {
+    return '未知审批类型'
+  }
+}
+
+// 辅助函数，用于获取请求类型文本
+const getRequestTypeText = (requestType) => {
+  const typeMap = {
+    WORKTIME: '工时',
+    LEAVE: '请假',
+    BUSINESS_TRIP: '出差',
+    REIMBURSEMENT: '报销'
+  }
+  return typeMap[requestType] || requestType
+}
+
+// 辅助函数，用于获取状态文本
+const getStatusText = (status) => {
+  const statusMap = {
+    DRAFT: '草稿',
+    PENDING: '待审批',
+    PENDING_MANAGER_APPROVAL: '待项目经理审批',
+    PENDING_LEADER_APPROVAL: '待领导审批',
+    PENDING_FINANCE_REVIEW: '待财务审查',
+    APPROVED: '已通过',
+    RETURNED: '已驳回待修改',
+    REJECTED: '已拒绝'
+  }
+  return statusMap[status] || status
+}
+
+// 辅助函数，用于获取状态标签类型
+const getStatusTagType = (status) => {
+  const typeMap = {
+    DRAFT: 'info',
+    PENDING: 'warning',
+    PENDING_MANAGER_APPROVAL: 'warning',
+    PENDING_LEADER_APPROVAL: 'warning',
+    PENDING_FINANCE_REVIEW: 'warning',
+    APPROVED: 'success',
+    RETURNED: 'warning',
+    REJECTED: 'danger'
+  }
+  return typeMap[status] || 'info'
+}
+
+// 获取实际状态（报销审批显示报销单状态，其他显示审批流程状态）
+const getActualStatus = (row) => {
+  if (row.requestType === 'REIMBURSEMENT' && row.reimbursementRequest) {
+    return row.reimbursementRequest.status
+  }
+  return row.status
+}
+
+// 辅助函数，用于格式化日期时间
+const formatDateTime = (dateTimeStr) => {
+  return formatDate(dateTimeStr, 'datetime')
+}
+
+// TAB相关函数
+// 根据类型获取审批数据（使用后端分页和筛选后的数据）
+const getApprovalsByType = (type) => {
+  // 后端已经按requestType筛选并分页，前端直接返回数据
+  // 只有当前活动TAB的数据会被加载
+  return type === activeTab.value ? approvals.value : []
+}
+
+// 获取指定类型的审批总数
+const getApprovalsTotalByType = (type) => {
+  // 使用后端返回的总数
+  return type === activeTab.value ? totalCount.value : 0
+}
+
+// TAB切换事件
+const handleTabChange = (tabName) => {
+  activeTab.value = tabName
+  currentPage.value = 1 // 重置分页
+  selectedApprovals.value = [] // 清空选中
+
+  // 如果切换到非工时类型，清除项目筛选
+  if (tabName !== 'WORKTIME') {
+    filterForm.value.projectId = ''
+  }
+
+  // 切换TAB后重新获取数据
+  fetchApprovals()
+
+  // 切换TAB
+}
+
+onMounted(async () => {
+  // 并行加载审批列表和项目列表，提升页面初始化速度
+  await Promise.all([fetchApprovals(), fetchProjects()])
+})
+</script>
+
+<style scoped>
+.approvals-container {
+  padding: 0;
+}
+
+.filter-container {
+  margin-bottom: 28px;
+}
+
+.filter-form {
+  display: flex;
+  flex-wrap: wrap;
+}
+
+.filter-form .el-form-item {
+  margin-right: 15px;
+  margin-bottom: 10px;
+}
+
+/* 优化下拉框样式 */
+.filter-form .el-select {
+  width: 100%;
+}
+
+.filter-form .el-select .el-input__inner {
+  width: 100%;
+}
+
+/* 日期选择器样式 */
+.filter-form .el-date-editor.el-input {
+  width: 100%;
+}
+
+/* 下拉框空状态文本样式 */
+.select-empty-text {
+  padding: 10px;
+  text-align: center;
+  color: #909399;
+  font-size: 14px;
+}
+
+.amount-text {
+  font-weight: 600;
+  color: #f56c6c;
+}
+
+.operation-container {
+  margin-bottom: 28px;
+  display: flex;
+  gap: 10px;
+}
+
+.approvals-container .el-table {
+  margin-top: 10px;
+}
+
+/* 表格内容过长时显示省略号 */
+.approvals-container .el-table .cell {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 确保表头和数据行对齐 */
+.approvals-container .el-table th {
+  background-color: #f5f7fa !important;
+  color: #606266 !important;
+  font-weight: bold;
+  text-align: center;
+}
+
+.approvals-container .el-table td {
+  padding: 8px 0;
+}
+
+/* 表格行高度固定 */
+.approvals-container .el-table .el-table__row {
+  height: 55px;
+}
+
+/* TAB样式优化 */
+
+/* 空状态样式 */
+
+/* TAB内容区域样式 */
+.el-tab-pane {
+  margin-top: 20px;
+}
+
+/* 响应式设计 */
+@media (max-width: 768px) {
+  .desktop-approval-table {
+    display: none;
+  }
+
+  .filter-form {
+    flex-direction: column;
+  }
+
+  .filter-form .el-form-item {
+    margin-right: 0;
+    margin-bottom: 15px;
+  }
+
+  .operation-container {
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .operation-container .el-button {
+    width: 100%;
+  }
+}
+</style>

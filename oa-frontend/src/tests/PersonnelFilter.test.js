@@ -1,0 +1,186 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { mount } from '@vue/test-utils'
+import PersonnelFilter from '../components/PersonnelFilter.vue'
+import { ElForm, ElFormItem, ElSelect, ElOption, ElButton, ElDatePicker, ElInput, ElSwitch } from 'element-plus'
+
+// Mock axios
+vi.mock('../utils/axios.js', () => ({
+  default: {
+    get: vi.fn(() => Promise.resolve({
+      data: [
+        { id: 1, name: '管理员' },
+        { id: 2, name: '普通用户' },
+        { id: 3, name: '项目经理' }
+      ]
+    }))
+  }
+}))
+
+describe('PersonnelFilter', () => {
+  let wrapper
+
+  beforeEach(() => {
+    wrapper = mount(PersonnelFilter, {
+      global: {
+        components: {
+          ElForm,
+          ElFormItem,
+          ElSelect,
+          ElOption,
+          ElButton,
+          ElDatePicker,
+          ElInput,
+          ElSwitch
+        }
+      }
+    })
+  })
+
+  it('应该正确渲染组件', () => {
+    expect(wrapper.exists()).toBe(true)
+    expect(wrapper.find('.personnel-filter').exists()).toBe(true)
+  })
+
+  it('应该显示快捷预设按钮', () => {
+    expect(wrapper.find('.preset-container').exists()).toBe(true)
+    expect(wrapper.find('.preset-buttons').exists()).toBe(true)
+  })
+
+  it('应该显示筛选表单', () => {
+    expect(wrapper.find('.filter-form').exists()).toBe(true)
+  })
+
+  it('应该支持应用预设筛选条件', async () => {
+    const preset = {
+      key: 'all-active',
+      label: '全部在职人员',
+      filter: {
+        statuses: ['ACTIVE', 'PROBATION'],
+        department: '',
+        roleName: '',
+        hireDateRange: null,
+        keyword: '',
+        includeResigned: false
+      }
+    }
+
+    wrapper.vm.applyPreset(preset)
+    
+    expect(wrapper.vm.activePreset).toBe('all-active')
+    expect(wrapper.vm.filterForm.statuses).toEqual(['ACTIVE', 'PROBATION'])
+    expect(wrapper.vm.filterForm.includeResigned).toBe(false)
+  })
+
+  it('应该正确处理筛选条件变更', async () => {
+    const emitted = []
+    wrapper.vm.$emit = vi.fn((event, data) => {
+      emitted.push({ event, data })
+    })
+
+    wrapper.vm.handleFilterChange()
+    
+    expect(wrapper.vm.activePreset).toBe('')
+  })
+
+  it('应该正确重置筛选条件', () => {
+    // 先设置一些筛选条件
+    wrapper.vm.filterForm.statuses = ['ACTIVE']
+    wrapper.vm.filterForm.department = '技术部'
+    wrapper.vm.filterForm.keyword = '张三'
+    wrapper.vm.activePreset = 'all-active'
+
+    // 执行重置
+    wrapper.vm.handleReset()
+
+    // 验证重置结果
+    expect(wrapper.vm.activePreset).toBe('')
+    expect(wrapper.vm.filterForm.statuses).toEqual([])
+    expect(wrapper.vm.filterForm.department).toBe('')
+    expect(wrapper.vm.filterForm.keyword).toBe('')
+    expect(wrapper.vm.filterForm.includeResigned).toBe(false)
+  })
+
+  it('应该正确移除单个筛选条件', () => {
+    // 设置筛选条件
+    wrapper.vm.filterForm.statuses = ['ACTIVE', 'PROBATION']
+    wrapper.vm.filterForm.department = '技术部'
+    wrapper.vm.filterForm.keyword = '张三'
+
+    // 移除状态筛选
+    wrapper.vm.removeFilter('statuses')
+    expect(wrapper.vm.filterForm.statuses).toEqual([])
+
+    // 移除部门筛选
+    wrapper.vm.removeFilter('department')
+    expect(wrapper.vm.filterForm.department).toBe('')
+
+    // 移除关键词筛选
+    wrapper.vm.removeFilter('keyword')
+    expect(wrapper.vm.filterForm.keyword).toBe('')
+  })
+
+  it('应该正确计算活跃筛选条件', async () => {
+    // 直接设置组件的响应式数据
+    wrapper.vm.filterForm.statuses = ['ACTIVE', 'PROBATION']
+    wrapper.vm.filterForm.department = '技术部'
+    wrapper.vm.filterForm.roleName = '项目经理'
+    wrapper.vm.filterForm.hireDateRange = ['2023-01-01', '2023-12-31']
+    wrapper.vm.filterForm.keyword = '张三'
+    wrapper.vm.filterForm.includeResigned = true
+    
+    await wrapper.vm.$nextTick()
+
+    const activeFilters = wrapper.vm.activeFilters
+    expect(activeFilters.length).toBeGreaterThan(0)
+    
+    const statusFilter = activeFilters.find(f => f.key === 'statuses')
+    expect(statusFilter).toBeDefined()
+    expect(statusFilter.label).toContain('状态')
+
+    const deptFilter = activeFilters.find(f => f.key === 'department')
+    expect(deptFilter).toBeDefined()
+    expect(deptFilter.label).toContain('部门: 技术部')
+  })
+
+  it('应该正确获取筛选参数', () => {
+    wrapper.vm.filterForm = {
+      statuses: ['ACTIVE'],
+      department: '技术部',
+      roleName: '项目经理',
+      hireDateRange: ['2023-01-01', '2023-12-31'],
+      keyword: '张三',
+      includeResigned: false
+    }
+
+    const params = wrapper.vm.getFilterParams()
+    
+    expect(params.statuses).toEqual(['ACTIVE'])
+    expect(params.department).toBe('技术部')
+    expect(params.roleName).toBe('项目经理')
+    expect(params.hireDateFrom).toBe('2023-01-01')
+    expect(params.hireDateTo).toBe('2023-12-31')
+    expect(params.keyword).toBe('张三')
+    expect(params.includeResigned).toBe(false)
+  })
+
+  it('应该正确设置筛选参数', () => {
+    const params = {
+      statuses: ['ACTIVE', 'PROBATION'],
+      department: '产品部',
+      roleName: '产品经理',
+      hireDateFrom: '2023-01-01',
+      hireDateTo: '2023-12-31',
+      keyword: '李四',
+      includeResigned: true
+    }
+
+    wrapper.vm.setFilterParams(params)
+
+    expect(wrapper.vm.filterForm.statuses).toEqual(['ACTIVE', 'PROBATION'])
+    expect(wrapper.vm.filterForm.department).toBe('产品部')
+    expect(wrapper.vm.filterForm.roleName).toBe('产品经理')
+    expect(wrapper.vm.filterForm.hireDateRange).toEqual(['2023-01-01', '2023-12-31'])
+    expect(wrapper.vm.filterForm.keyword).toBe('李四')
+    expect(wrapper.vm.filterForm.includeResigned).toBe(true)
+  })
+})

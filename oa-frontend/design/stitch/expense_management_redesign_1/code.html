@@ -1,0 +1,268 @@
+<html lang="zh-CN"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>SimpleOA - 报销管理</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&amp;family=Noto+Sans+SC:wght@300;400;500;700&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script>
+      tailwind.config = {
+        darkMode: "class",
+        theme: {
+          extend: {
+            colors: {
+              primary: "#409EFF", 
+              "primary-hover": "#66b1ff",
+              "primary-light": "#ecf5ff",
+              "background-light": "#f2f3f5", 
+              "background-dark": "#1a1a1a",
+              "surface-light": "#ffffff",
+              "surface-dark": "#242424",
+              "border-light": "#dcdfe6",
+              "border-dark": "#4c4d4f",
+              "text-main-light": "#303133",
+              "text-main-dark": "#E5EAF3",
+              "text-secondary-light": "#606266",
+              "text-secondary-dark": "#A3A6AD",
+              "text-placeholder-light": "#909399",
+              "text-placeholder-dark": "#8D9095",
+            },
+            fontFamily: {
+              sans: ['"Inter"', '"Noto Sans SC"', 'sans-serif'],
+            },
+            borderRadius: {
+              DEFAULT: "4px",
+              "lg": "8px",
+            },
+            boxShadow: {
+              'card': '0 1px 4px 0 rgba(0, 0, 0, 0.05)',
+              'header': '0 1px 2px 0 rgba(0, 0, 0, 0.05)',
+            }
+          },
+        },
+      };
+    </script>
+<style>
+        .material-symbols-outlined {
+            font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+            vertical-align: middle;
+        }
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #c0c4cc;
+            border-radius: 3px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #909399;
+        }
+        .dark ::-webkit-scrollbar-thumb {
+            background: #4c4d4f;
+        }
+        .dark ::-webkit-scrollbar-thumb:hover {
+            background: #606266;
+        }td input, td select {
+            transition: all 0.2s;
+        }
+        td:hover input, td:hover select {
+            background-color: rgba(0,0,0,0.02);
+        }
+        .dark td:hover input, .dark td:hover select {
+            background-color: rgba(255,255,255,0.02);
+        }
+    </style>
+</head>
+<body class="bg-background-light dark:bg-background-dark text-text-main-light dark:text-text-main-dark font-sans transition-colors duration-200 min-h-screen flex flex-col">
+<nav class="bg-surface-light dark:bg-surface-dark border-b border-border-light dark:border-border-dark px-6 h-14 flex items-center justify-between shadow-sm sticky top-0 z-50">
+<div class="flex items-center">
+<span class="text-xl font-bold tracking-tight text-primary mr-3">SimpleOA</span>
+<span class="h-5 w-px bg-gray-300 dark:bg-gray-600 mx-3"></span>
+<span class="text-base font-medium text-text-main-light dark:text-text-main-dark">报销管理</span>
+</div>
+<div class="flex items-center gap-4">
+<button class="p-2 rounded-full hover:bg-gray-100 dark:hover:bg-gray-700 text-text-secondary-light dark:text-text-secondary-dark transition-colors">
+<span class="material-symbols-outlined text-[20px]">monitor</span>
+</button>
+<div class="flex items-center gap-2 cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-800 px-2 py-1 rounded transition-colors">
+<div class="w-8 h-8 rounded-full bg-primary-light dark:bg-gray-600 overflow-hidden flex items-center justify-center text-xs text-primary dark:text-gray-300 border border-primary/20 dark:border-gray-500">
+<span class="material-symbols-outlined text-[20px]">person</span>
+</div>
+<span class="text-sm font-medium">测试用户</span>
+<span class="material-symbols-outlined text-sm">expand_more</span>
+</div>
+</div>
+</nav>
+<header class="bg-surface-light dark:bg-surface-dark border-b border-border-light dark:border-border-dark px-6 h-11 flex items-center sticky top-14 z-40 shadow-header">
+<div class="flex h-full space-x-8">
+<button class="h-full border-b-[3px] border-primary text-primary text-sm font-medium px-2 focus:outline-none transition-colors">
+                报销申请
+            </button>
+<button class="h-full border-b-[3px] border-transparent text-text-secondary-light dark:text-text-secondary-dark hover:text-primary dark:hover:text-primary transition-colors text-sm font-medium px-2 focus:outline-none">
+                报销列表
+            </button>
+<button class="h-full border-b-[3px] border-transparent text-text-secondary-light dark:text-text-secondary-dark hover:text-primary dark:hover:text-primary transition-colors text-sm font-medium px-2 focus:outline-none">
+                统计报表
+            </button>
+</div>
+</header>
+<main class="flex-1 w-full max-w-7xl mx-auto p-4 space-y-4">
+<div class="bg-surface-light dark:bg-surface-dark rounded-lg shadow-card border border-border-light dark:border-border-dark p-6">
+<div class="mb-8">
+<h2 class="text-sm font-bold mb-5 border-l-[3px] border-primary pl-3 text-text-main-light dark:text-text-main-dark flex items-center h-5">
+                    基本信息
+                </h2>
+<div class="grid grid-cols-1 md:grid-cols-2 gap-x-12 gap-y-6">
+<div class="flex items-center gap-4">
+<label class="w-24 text-sm text-right text-text-secondary-light dark:text-text-secondary-dark flex-shrink-0" for="title">
+<span class="text-red-500 mr-1">*</span>报销标题
+                        </label>
+<div class="flex-1">
+<input class="w-full h-9 px-3 rounded border border-border-light dark:border-border-dark bg-surface-light dark:bg-surface-dark text-sm text-text-main-light dark:text-text-main-dark placeholder-text-placeholder-light dark:placeholder-text-placeholder-dark focus:border-primary focus:ring-1 focus:ring-primary outline-none transition-all" id="title" placeholder="请输入报销标题" type="text"/>
+</div>
+</div>
+<div class="flex items-center gap-4">
+<label class="w-24 text-sm text-right text-text-secondary-light dark:text-text-secondary-dark flex-shrink-0" for="project">
+<span class="text-red-500 mr-1">*</span>关联项目
+                        </label>
+<div class="flex-1 relative">
+<select class="w-full h-9 px-3 pr-8 rounded border border-border-light dark:border-border-dark bg-surface-light dark:bg-surface-dark text-sm text-text-main-light dark:text-text-main-dark focus:border-primary focus:ring-1 focus:ring-primary outline-none transition-all appearance-none cursor-pointer" id="project">
+<option disabled="" selected="" value="">请选择关联项目</option>
+<option value="p1">Project Alpha - 研发</option>
+<option value="p2">Project Beta - 市场推广</option>
+</select>
+<span class="material-symbols-outlined absolute right-2 top-2 text-text-placeholder-light dark:text-text-placeholder-dark pointer-events-none text-lg">expand_more</span>
+</div>
+</div>
+<div class="flex items-center gap-4">
+<label class="w-24 text-sm text-right text-text-secondary-light dark:text-text-secondary-dark flex-shrink-0" for="date">
+<span class="text-red-500 mr-1">*</span>申请日期
+                        </label>
+<div class="flex-1 relative">
+<input class="w-full h-9 px-3 rounded border border-border-light dark:border-border-dark bg-surface-light dark:bg-surface-dark text-sm text-text-main-light dark:text-text-main-dark placeholder-text-placeholder-light dark:placeholder-text-placeholder-dark focus:border-primary focus:ring-1 focus:ring-primary outline-none transition-all" id="date" type="date" value="2023-10-26"/>
+</div>
+</div>
+<div class="flex items-center gap-4">
+<label class="w-24 text-sm text-right text-text-secondary-light dark:text-text-secondary-dark flex-shrink-0" for="dept">
+<span class="text-red-500 mr-1">*</span>承担部门
+                        </label>
+<div class="flex-1 relative">
+<input class="w-full h-9 px-3 rounded border border-border-light dark:border-border-dark bg-gray-50 dark:bg-neutral-800 text-sm text-text-secondary-light dark:text-text-secondary-dark focus:border-primary outline-none transition-all cursor-not-allowed" disabled="" id="dept" type="text" value="技术研发部"/>
+</div>
+</div>
+</div>
+</div>
+<div class="mb-8">
+<div class="flex justify-between items-end mb-4">
+<h2 class="text-sm font-bold border-l-[3px] border-primary pl-3 text-text-main-light dark:text-text-main-dark flex items-center h-5">
+                        费用明细
+                    </h2>
+<div class="flex items-center gap-2">
+<button class="flex items-center gap-1 px-3 h-8 border border-dashed border-primary text-primary hover:bg-primary-light dark:hover:bg-blue-900/20 rounded transition-colors text-xs font-medium">
+<span class="material-symbols-outlined text-base">add</span>
+                            添加明细
+                        </button>
+<button class="flex items-center gap-1 px-3 h-8 border border-border-light dark:border-border-dark text-text-secondary-light hover:text-primary hover:border-primary rounded transition-colors text-xs font-medium">
+<span class="material-symbols-outlined text-base">upload_file</span>
+                            导入
+                        </button>
+</div>
+</div>
+<div class="border border-border-light dark:border-border-dark rounded-lg overflow-hidden mb-3">
+<div class="overflow-x-auto">
+<table class="w-full min-w-[900px] text-sm text-left">
+<thead class="bg-gray-50 dark:bg-neutral-800 text-text-secondary-light dark:text-text-secondary-dark font-medium border-b border-border-light dark:border-border-dark">
+<tr>
+<th class="px-4 py-3 w-[140px] font-medium">费用日期 <span class="text-red-500">*</span></th>
+<th class="px-4 py-3 w-[120px] font-medium">费用类别 <span class="text-red-500">*</span></th>
+<th class="px-4 py-3 min-w-[200px] font-medium">费用说明 <span class="text-red-500">*</span></th>
+<th class="px-4 py-3 w-[130px] font-medium">预算来源</th>
+<th class="px-4 py-3 w-[120px] text-right font-medium">金额 <span class="text-red-500">*</span></th>
+<th class="px-4 py-3 w-[70px] text-center font-medium">替票</th>
+<th class="px-4 py-3 w-[80px] text-center font-medium">操作</th>
+</tr>
+</thead>
+<tbody class="divide-y divide-border-light dark:divide-border-dark bg-surface-light dark:bg-surface-dark">
+<tr class="group hover:bg-gray-50 dark:hover:bg-neutral-800/50 transition-colors">
+<td class="px-2 py-2">
+<input class="w-full h-9 px-2 rounded hover:bg-white dark:hover:bg-black focus:bg-white dark:focus:bg-black border border-transparent focus:border-primary focus:ring-1 focus:ring-primary outline-none transition-all text-sm text-text-main-light dark:text-text-main-dark" type="date" value="2023-10-25"/>
+</td>
+<td class="px-2 py-2">
+<select class="w-full h-9 px-2 rounded hover:bg-white dark:hover:bg-black focus:bg-white dark:focus:bg-black border border-transparent focus:border-primary focus:ring-1 focus:ring-primary outline-none transition-all text-sm text-text-main-light dark:text-text-main-dark">
+<option>差旅费</option>
+<option>招待费</option>
+<option>交通费</option>
+</select>
+</td>
+<td class="px-2 py-2">
+<input class="w-full h-9 px-2 rounded hover:bg-white dark:hover:bg-black focus:bg-white dark:focus:bg-black border border-transparent focus:border-primary focus:ring-1 focus:ring-primary outline-none transition-all text-sm text-text-main-light dark:text-text-main-dark" type="text" value="北京出差高铁票"/>
+</td>
+<td class="px-2 py-2">
+<select class="w-full h-9 px-2 rounded hover:bg-white dark:hover:bg-black focus:bg-white dark:focus:bg-black border border-transparent focus:border-primary focus:ring-1 focus:ring-primary outline-none transition-all text-sm text-text-main-light dark:text-text-main-dark">
+<option>部门预算</option>
+<option>项目预算</option>
+</select>
+</td>
+<td class="px-2 py-2">
+<div class="relative">
+<span class="absolute left-2 top-2.5 text-xs text-gray-400">¥</span>
+<input class="w-full h-9 pl-5 pr-2 text-right rounded hover:bg-white dark:hover:bg-black focus:bg-white dark:focus:bg-black border border-transparent focus:border-primary focus:ring-1 focus:ring-primary outline-none transition-all text-sm font-medium text-text-main-light dark:text-text-main-dark" type="number" value="580.00"/>
+</div>
+</td>
+<td class="px-2 py-2 text-center">
+<input class="rounded border-gray-300 text-primary focus:ring-primary bg-transparent h-4 w-4 mt-1 cursor-pointer" type="checkbox"/>
+</td>
+<td class="px-2 py-2 text-center">
+<button class="w-8 h-8 rounded hover:bg-red-50 dark:hover:bg-red-900/20 text-text-secondary-light hover:text-red-500 transition-colors flex items-center justify-center mx-auto">
+<span class="material-symbols-outlined text-[18px]">delete</span>
+</button>
+</td>
+</tr>
+</tbody>
+</table>
+</div>
+<div class="bg-gray-50 dark:bg-neutral-800 border-t border-border-light dark:border-border-dark px-4 py-3 flex items-center justify-end gap-4">
+<span class="text-sm text-text-secondary-light dark:text-text-secondary-dark">共 <span class="font-medium text-text-main-light dark:text-text-main-dark">1</span> 笔明细</span>
+<div class="h-4 w-px bg-border-light dark:bg-border-dark"></div>
+<div class="flex items-baseline gap-2">
+<span class="text-sm text-text-secondary-light dark:text-text-secondary-dark">合计金额：</span>
+<span class="text-base font-bold text-primary">¥ 580.00</span>
+</div>
+</div>
+</div>
+</div>
+<div class="mb-6">
+<h2 class="text-sm font-bold mb-4 border-l-[3px] border-primary pl-3 text-text-main-light dark:text-text-main-dark flex items-center h-5">
+                    附件信息
+                </h2>
+<div class="border-2 border-dashed border-border-light dark:border-border-dark rounded-lg p-6 flex flex-col items-center justify-center text-center hover:border-primary hover:bg-primary-light/10 transition-colors cursor-pointer bg-gray-50 dark:bg-neutral-800/30 group">
+<span class="material-symbols-outlined text-4xl text-text-placeholder-light dark:text-text-placeholder-dark mb-2 group-hover:text-primary transition-colors">cloud_upload</span>
+<p class="text-sm font-medium text-text-main-light dark:text-text-main-dark mb-1">
+                        点击或拖拽文件到此处上传
+                    </p>
+<p class="text-xs text-text-secondary-light dark:text-text-secondary-dark">
+                        支持 jpg, png, pdf, xlsx 等格式，单个文件不超过 10MB
+                    </p>
+</div>
+</div>
+<div class="flex justify-end gap-4 pt-6 mt-2 border-t border-border-light dark:border-border-dark">
+<button class="h-9 px-6 rounded border border-border-light dark:border-border-dark bg-surface-light dark:bg-surface-dark text-text-main-light dark:text-text-main-dark hover:text-primary hover:border-primary hover:bg-blue-50 dark:hover:bg-neutral-700 transition-colors text-sm font-medium">
+                    取消
+                </button>
+<button class="h-9 px-6 rounded border border-transparent bg-primary text-white hover:bg-primary-hover shadow-sm transition-colors text-sm font-medium">
+                    提交申请
+                </button>
+</div>
+</div>
+</main>
+<div class="fixed bottom-8 right-8 z-50">
+<button class="w-12 h-12 bg-white dark:bg-surface-dark rounded-full shadow-lg border border-border-light dark:border-border-dark flex items-center justify-center text-primary hover:scale-105 hover:shadow-xl transition-all duration-200">
+<span class="material-symbols-outlined text-[24px]">support_agent</span>
+</button>
+</div>
+
+</body></html>

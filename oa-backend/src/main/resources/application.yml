@@ -1,0 +1,51 @@
+spring:
+  datasource:
+    # 数据库连接通过环境变量注入，本地开发默认 localhost
+    # 也可创建 application-local.yml（已 gitignore）并使用 --spring.profiles.active=local 覆盖
+    url: jdbc:mysql://${DB_HOST:localhost}:${DB_PORT:3306}/simple_oa?useSSL=false&serverTimezone=Asia/Shanghai&characterEncoding=utf8&allowPublicKeyRetrieval=true
+    username: ${DB_USERNAME:root}
+    password: ${DB_PASSWORD:}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+  jpa:
+    hibernate:
+      ddl-auto: update
+    show-sql: false
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: Asia/Shanghai
+  jackson:
+    time-zone: Asia/Shanghai
+    date-format: yyyy-MM-dd HH:mm:ss
+  servlet:
+    multipart:
+      max-file-size: 50MB
+      max-request-size: 100MB
+      enabled: true
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+      database: ${REDIS_DATABASE:0}
+
+server:
+  port: ${SERVER_PORT:8989}
+  servlet:
+    context-path: /
+
+jwt:
+  # 开发专用默认密钥，生产环境必须通过 JWT_SECRET 环境变量覆盖
+  secret: ${JWT_SECRET:dev-only-insecure-jwt-secret-key-please-override-in-prod}
+  validity: ${JWT_VALIDITY:86400000}
+
+logging:
+  level:
+    root: info
+    com.example.simpleoa: info
+    org.springframework.web: info
+    org.hibernate: warn
+
+file:
+  upload:
+    path: ${FILE_UPLOAD_PATH:uploads}

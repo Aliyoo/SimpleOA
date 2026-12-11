@@ -17,12 +17,12 @@
 - `mvn test jacoco:report` 生成覆盖率报告（如需要）。
 
 前端（`oa-frontend/`）：
-- `npm install` 安装依赖。
-- `npm run dev` 启动 Vite 开发服务器（默认 3000）。
-- `npm run build` 生成生产构建到 `dist/`。
-- `npm run preview` 本地预览生产构建。
-- `npm run lint` / `npm run format` 执行 ESLint 与 Prettier。
-- `npm run test`、`npm run test:ui`、`npm run test:run` 运行 Vitest。
+- `pnpm install` 安装依赖（锁定文件为 pnpm-lock.yaml）。
+- `pnpm dev` 启动 Vite 开发服务器（默认 3000）。
+- `pnpm build` 生成生产构建到 `dist/`。
+- `pnpm preview` 本地预览生产构建。
+- `pnpm lint` / `pnpm format` 执行 ESLint 与 Prettier。
+- `pnpm test`、`pnpm test:ui`、`pnpm test:run` 运行 Vitest。
 
 ## Coding Style & Naming Conventions
 - 后端使用 Java 17、Spring Boot、Lombok。遵循 `com.example.simpleoa` 包命名与标准 Java 约定（类名 PascalCase，方法/字段 camelCase）。

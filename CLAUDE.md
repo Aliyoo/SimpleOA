@@ -29,15 +29,15 @@ mvn test -Dtest=ClassName   # Run specific test class
 
 ```bash
 cd oa-frontend
-npm install                 # Install dependencies
-npm run dev                 # Start Vite dev server (port 3000)
-npm run build               # Production build to dist/
-npm run preview             # Preview production build
-npm run lint                # ESLint check and fix
-npm run format              # Prettier format
-npm run test                # Run Vitest tests
-npm run test:ui             # Vitest UI mode
-npm run test:run            # Vitest CLI mode
+pnpm install                # Install dependencies (pnpm-lock.yaml is canonical)
+pnpm dev                    # Start Vite dev server (port 3000)
+pnpm build                  # Production build to dist/
+pnpm preview                # Preview production build
+pnpm lint                   # ESLint check and fix
+pnpm format                 # Prettier format
+pnpm test                   # Run Vitest tests (watch)
+pnpm test:ui                # Vitest UI mode
+pnpm test:run               # Vitest single run (CI mode)
 ```
 
 ## Architecture
@@ -46,10 +46,10 @@ npm run test:run            # Vitest CLI mode
 
 **Layered Architecture:** Controller → Service → Repository
 
-- **Controller Layer** (`controller/`): 30 REST API endpoints handling HTTP requests
+- **Controller Layer** (`controller/`): 30 REST controllers handling HTTP requests
 - **Service Layer** (`service/`): Business logic implementation
 - **Repository Layer** (`repository/`): JPA data access (Spring Data JPA)
-- **Model Layer** (`model/`): 44 JPA entities with Lombok annotations
+- **Model Layer** (`model/`): 41 JPA entities plus enums/status types with Lombok annotations
 - **DTO Layer** (`dto/`): Data transfer objects organized by domain (worktime, leave, statistics)
 
 **Security:**
@@ -89,7 +89,7 @@ npm run test:run            # Vitest CLI mode
 - `components/`: Reusable components (BaseTable, FileUpload, PersonnelSelector)
 - `components/finance/`: Finance-specific components
 - `layouts/`: Layout components (MainLayout)
-- `views/`: 50+ page components
+- `views/`: 40+ page components (51 routes)
 
 **Styling:**
 - Modular CSS in `styles/` (variables, global, components, animations)
@@ -135,7 +135,7 @@ The system covers four main business areas:
 
 - **Java**: Standard Java conventions (PascalCase classes, camelCase methods/fields), Lombok for boilerplate reduction
 - **JavaScript/Vue**: Vue 3 Composition API with `<script setup>`, modular organization
-- **Formatting**: Run `npm run lint` and `npm run format` before committing frontend changes
+- **Formatting**: Run `pnpm lint` and `pnpm format` before committing frontend changes
 
 ## Testing
 

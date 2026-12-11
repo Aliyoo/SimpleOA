@@ -1,318 +1,187 @@
-# Simple OA System
+# Simple OA 后端服务
 
-企业内部管理系统后端服务 - 基于Spring Boot 3构建的现代化办公自动化（OA）系统。
-
-## 项目简介
-
-本系统是一个纯后端服务项目，提供全面的办公自动化、项目管理和企业管理功能的RESTful API。采用前后端分离架构，专注于后端业务逻辑实现和数据管理。
-
-## 核心功能模块
-
-系统包含以下主要业务模块（共44个实体模型，30个控制器）：
-
-### OA管理
-- **工时管理** (`WorkTimeRecord`, `Workday`)
-  - 工时记录与统计
-  - 工作日历管理
-  - 批量工时操作
-- **考勤管理** (`LeaveRequest`, `LeaveBalance`, `Holiday`)
-  - 请假申请与审批
-  - 年假规则配置 (`AnnualLeaveRule`)
-  - 假期余额管理 (`LeaveBalanceAdjustment`, `LeaveBalanceCarryover`)
-  - 法定节假日管理
-- **出差管理** (`BusinessTripRequest`)
-  - 出差申请与审批流程
-- **报销管理** (`ReimbursementRequest`, `ReimbursementItem`)
-  - 报销申请与审批
-  - 报销项目明细
-
-### 项目管理
-- **项目信息** (`Project`, `ProjectStatus`, `Task`)
-  - 项目全生命周期管理
-  - 项目状态跟踪
-  - 任务分配与管理
-- **分包管理** (`Outsourcing`, `OutsourcingContract`, `OutsourcingProgress`)
-  - 分包商信息管理
-  - 分包合同管理
-  - 进度跟踪
-- **资金管理**
-  - 回款管理 (`PaymentCollection`, `PaymentCollectionPlan`)
-  - 付款管理 (`Payment`)
-- **预算与奖金** (`Budget`, `BudgetItem`, `BudgetExpense`)
-  - 预算编制与监控
-  - 预算预警 (`BudgetAlert`)
-  - 绩效奖金 (`PerformanceBonus`, `PerformanceEvaluation`)
-
-### 企业管理
-- **组织架构** (`User`, `Position`, `Role`, `Permission`)
-  - 用户与岗位管理
-  - 角色权限体系（RBAC）
-  - 菜单权限管理 (`Menu`)
-- **系统配置** (`SystemConfig`, `LeaveSystemConfig`)
-  - 系统参数配置
-  - 审批流程配置 (`ApprovalFlow`)
-- **通知公告**
-  - 系统通知发布
-
-### 系统功能
-- **认证授权** (`AuthController`)
-  - JWT Token认证
-  - Spring Security安全框架
-- **文件管理** (`FileUploadController`)
-  - 文件上传下载（最大50MB）
-- **数据导出** (`ExportController`)
-  - Excel导出功能（Apache POI）
-- **仪表盘** (`DashboardController`)
-  - 数据统计与可视化
-- **定时任务** (`@EnableScheduling`)
-  - 自动化任务调度
+基于 Spring Boot 3 的企业内部 OA 系统后端，提供办公自动化、项目管理、企业管理全量 RESTful API。
 
 ## 技术栈
 
-### 后端框架
-- **Spring Boot 3.1.5** - 核心框架
-- **Spring Data JPA** - ORM数据访问
-- **Spring Security** - 安全认证与授权
-- **MySQL 8.0** - 关系型数据库
+| 领域 | 技术 | 版本 |
+|------|------|------|
+| 核心框架 | Spring Boot | 3.1.5 |
+| 运行环境 | Java | 17 |
+| ORM | Spring Data JPA / Hibernate | - |
+| 安全 | Spring Security + JJWT | 0.11.5 |
+| 数据库 | MySQL（mysql-connector） | 8.0.33 |
+| 缓存 | Spring Cache + Spring Data Redis | - |
+| Excel 处理 | Apache POI | 5.2.3 |
+| 校验 | Spring Boot Validation | - |
+| 监控 | Spring Boot Actuator | - |
+| 代码简化 | Lombok | - |
+| 测试 | JUnit 5 + Spring Boot Test + jqwik（属性测试） + H2 | 1.8.2 |
 
-### 核心依赖
-- **JJWT 0.11.5** - JWT Token生成与验证
-- **Apache POI 5.2.3** - Excel文件处理
-- **Lombok** - 代码简化
-- **Spring Boot Actuator** - 应用监控
-- **Spring Boot Validation** - 数据校验
+## 功能模块
 
-### 测试框架
-- **JUnit 5** - 单元测试
-- **Spring Boot Test** - 集成测试
-- **Jqwik 1.8.2** - 基于属性的测试
+系统共 **41 个 JPA 实体、30 个 REST 控制器、34 个服务、39 个仓库接口**。
 
-### 构建工具
-- **Maven 3.x** - 项目构建与依赖管理
-- **Java 17** - 运行环境
+### OA 管理
+- **工时管理**（`WorkTimeRecord`, `Workday`）：工时记录与统计、工作日历、批量工时操作，查询经 DTO 投影与索引优化
+- **考勤管理**（`LeaveRequest`, `LeaveBalance`, `Holiday`, `AnnualLeaveRule`）：请假申请审批、年假规则配置、假期余额调整/结转（`LeaveBalanceAdjustment`, `LeaveBalanceCarryover`）、法定节假日
+- **出差管理**（`BusinessTripRequest`）：出差申请与审批流，关联项目
+- **报销管理**（`ReimbursementRequest`, `ReimbursementItem`）：多阶段审批、财务审核、附件（含 rar，上限 20 个）、出差时间段关联
+
+### 项目管理
+- **项目主体**（`Project`, `ProjectStatus`, `Task`, `ProjectMemberHistory`）：全生命周期（含结项 CLOSED 状态）、任务分配、成员变更历史
+- **外包分包**（`Outsourcing`, `OutsourcingContract`, `OutsourcingProgress`）：分包商、合同、进度跟踪
+- **合同与资金**（`ProjectContract`, `ContractPaymentTerm`, `PaymentCollection`, `PaymentCollectionPlan`, `Payment`）：合同付款条款、回款计划与收款、付款管理
+- **预算体系**（`Budget`, `BudgetItem`, `BudgetExpense`, `BudgetAlert`）：预算编制、费用归集、预警
+- **绩效奖金**（`PerformanceBonus`, `PerformanceCriteria`, `PerformanceEvaluation`, `PerformanceEvaluationItem`）：考核指标、评估与奖金分配
+
+### 企业管理
+- **组织权限**（`User`, `Position`, `PersonnelStatus`, `UserStatusAudit`, `Role`, `Permission`, `RolePermission`, `Menu`）：用户与岗位、人员状态审计、RBAC 权限、菜单管理
+- **系统配置**（`SystemConfig`, `LeaveSystemConfig`, `ApprovalFlow`）：系统参数、考勤规则、审批流定义
+
+### 系统能力
+- **认证**：JWT（HttpOnly Cookie + Authorization 头双通道），HS256，有效期 24h
+- **缓存**：Spring Cache + Redis，6 个服务使用 `@Cacheable`/`@CacheEvict`
+- **文件**：上传下载，单文件 50MB / 请求 100MB，存储于 `uploads/`
+- **导出**：Excel 导出（Apache POI），报销模板见 `src/main/resources/templates/`
+- **定时任务**：`LeaveManagementScheduler`（假期余额结转等）
+- **数据修复**：`datafix/BudgetAmountFixRunner`（一次性数据订正）
 
 ## 项目结构
 
 ```
 oa-backend/
 ├── src/main/java/com/example/simpleoa/
-│   ├── controller/        # REST API控制器（30个）
-│   ├── service/          # 业务逻辑层
-│   ├── repository/       # 数据访问层
-│   ├── model/            # JPA实体模型（44个）
-│   ├── dto/              # 数据传输对象
-│   │   ├── worktime/     # 工时相关DTO
-│   │   ├── leave/        # 请假相关DTO
-│   │   └── statistics/   # 统计相关DTO
-│   ├── security/         # 安全配置（JWT、Spring Security）
-│   ├── config/           # 系统配置
-│   ├── util/             # 工具类
-│   ├── converter/        # 数据转换器
-│   ├── constants/        # 常量定义
-│   ├── scheduler/        # 定时任务
-│   ├── datafix/          # 数据修复脚本
-│   └── common/           # 公共组件
+│   ├── controller/        # REST 控制器（30）
+│   ├── service/           # 业务逻辑（34）
+│   ├── repository/        # JPA 仓库（39）
+│   ├── model/             # 实体（41）+ 枚举/状态类
+│   ├── dto/               # DTO（含 worktime/ leave/ statistics/ 子包）
+│   ├── security/          # JwtTokenProvider、JwtAuthenticationFilter
+│   ├── config/            # Security、Redis、Jackson、Web 等配置（6）
+│   ├── scheduler/         # 定时任务
+│   ├── converter/         # 实体-DTO 转换器
+│   ├── exception/         # 全局异常处理
+│   ├── datafix/           # 数据修复 Runner
+│   ├── util/  common/  constants/
+│   └── SimpleOaApplication.java
 ├── src/main/resources/
-│   ├── application.yml           # 主配置文件
-│   ├── application-dev.yml       # 开发环境配置
-│   └── uploads/                  # 文件上传目录
-└── pom.xml                       # Maven配置
+│   ├── application.yml        # 主配置（环境变量注入）
+│   ├── application-dev.yml    # dev profile（SQL 日志/调试）
+│   ├── db/migration/          # 手工迁移参考脚本（36 个，非 Flyway）
+│   └── templates/             # 报销导出 Excel 模板
+├── sql/                       # 索引优化等运维脚本
+├── docs/                      # 后端专题文档（迁移清理、状态修复等）
+└── pom.xml
 ```
-
-## 环境要求
-
-- **JDK**: 17 或更高版本
-- **Maven**: 3.6+ 
-- **MySQL**: 8.0 或更高版本
-- **IDE**: IntelliJ IDEA / Eclipse (推荐)
 
 ## 快速启动
 
-### 1. 数据库准备
-
-创建MySQL数据库：
+### 1. 准备数据库
 
 ```sql
-CREATE DATABASE simple_oa 
-DEFAULT CHARACTER SET utf8mb4 
+CREATE DATABASE simple_oa
+DEFAULT CHARACTER SET utf8mb4
 COLLATE utf8mb4_unicode_ci;
 ```
 
-### 2. 配置文件修改
+### 2. 注入配置（二选一）
 
-编辑 `src/main/resources/application.yml`，修改数据库连接信息：
-
-```yaml
-spring:
-  datasource:
-    url: jdbc:mysql://localhost:3306/simple_oa?useSSL=false&serverTimezone=Asia/Shanghai&characterEncoding=utf8&allowPublicKeyRetrieval=true
-    username: your_username
-    password: your_password
-```
-
-### 3. 构建并运行
+**方式 A：环境变量**
 
 ```bash
-# 编译项目
+export DB_HOST=localhost DB_PORT=3306 DB_USERNAME=root DB_PASSWORD=****
+export REDIS_HOST=localhost REDIS_PORT=6379 REDIS_PASSWORD=****
+export JWT_SECRET=$(openssl rand -hex 32)   # 生产必须足够强
+```
+
+**方式 B：本地覆盖文件（推荐开发期）**
+
+创建 `src/main/resources/application-local.yml`（已 gitignore），写入本地连接信息，启动时激活：
+
+```bash
+mvn spring-boot:run -Dspring-boot.run.profiles=local
+```
+
+### 3. 构建运行
+
+```bash
 mvn clean install
-
-# 运行应用
 mvn spring-boot:run
-
-# 或者直接运行JAR包
+# 或
 java -jar target/simple-oa-0.0.1-SNAPSHOT.jar
 ```
 
-### 4. 访问应用
+### 4. 验证
 
-- **API地址**: `http://localhost:8989`
-- **Actuator监控**: `http://localhost:8989/actuator`
-- **默认JWT有效期**: 24小时（86400000毫秒）
+- API 入口：`http://localhost:8989/api`
+- 健康检查：`http://localhost:8989/actuator/health`
 
-## 配置说明
+## 数据库 schema 管理
 
-### 服务端口配置
-- 默认端口: `8989`
-- 上下文路径: `/`
+- 表结构由 JPA `ddl-auto: update` 自动创建/演进，**项目未引入 Flyway**
+- `db/migration/` 下 36 个 `V*__*.sql` 为历史版本化手工脚本（索引优化、菜单初始化、权限修补、表结构调整），在自动 DDL 无法覆盖的场景（索引、存量数据修复）按需手工执行
+- `sql/reimbursement-indexes.sql` 为报销查询的索引优化脚本
+- 生产环境建议将 `ddl-auto` 收紧为 `validate`，schema 变更走评审后的手工脚本
 
-### 文件上传配置
-- 单文件大小限制: 50MB
-- 请求大小限制: 100MB
-- 上传目录: `uploads/`（项目根目录下）
+## 配置参考
 
-### JPA配置
-- DDL模式: `update`（自动更新表结构）
-- SQL日志: `true`（开发环境显示SQL）
-- 时区: `Asia/Shanghai`
+全部支持环境变量覆盖（括号内为默认值）：
 
-### JWT配置
-- 密钥: 配置在 `application.yml` 的 `jwt.secret`
-- 有效期: 86400000ms（24小时）
+| 配置 | 环境变量 | 默认 |
+|------|----------|------|
+| 数据源 | `DB_HOST` `DB_PORT` `DB_USERNAME` `DB_PASSWORD` | localhost:3306 / root / 空 |
+| Redis | `REDIS_HOST` `REDIS_PORT` `REDIS_PASSWORD` `REDIS_DATABASE` | localhost:6379 / 空 / 0 |
+| JWT | `JWT_SECRET` `JWT_VALIDITY` | 开发默认值 / 86400000 |
+| 端口 | `SERVER_PORT` | 8989 |
+| 上传路径 | `FILE_UPLOAD_PATH` | uploads |
 
-## API接口说明
+其他固定行为：JPA `show-sql: false`（dev profile 开启）、Jackson 时区 `Asia/Shanghai`、上传单文件 50MB / 请求 100MB。
 
-主要REST API端点：
+## API 概览
 
-### 认证授权
-- `POST /api/auth/login` - 用户登录
-- `POST /api/auth/logout` - 用户登出
-- `GET /api/auth/user` - 获取当前用户信息
+| 域 | 端点示例 |
+|----|----------|
+| 认证 | `POST /api/auth/login` `POST /api/auth/logout` `GET /api/auth/me` |
+| 工时 | `/api/worktime/**` `/api/worktime/batch` `/api/workday/**` |
+| 考勤 | `/api/leave/**`（申请/余额/年假规则/节假日） |
+| 出差/报销 | `/api/oa/**` `/api/reimbursement/**` |
+| 项目 | `/api/projects/**` `/api/tasks/**` |
+| 预算/绩效 | `/api/budget/**` `/api/performance/**` |
+| 资金 | `/api/payment/**` 回款/付款 |
+| 组织 | `/api/users/**` `/api/roles/**` `/api/permissions/**` `/api/departments/**` |
+| 系统 | `/api/menu/**` `/api/dashboard/**` `/api/files/**` |
 
-### 工时管理
-- `GET /api/worktime` - 获取工时记录
-- `POST /api/worktime` - 创建工时记录
-- `POST /api/worktime/batch` - 批量操作
+除 `/api/auth/login`、`/api/auth/logout` 外所有端点均需认证。细粒度权限由 RBAC 控制。完整定义见各 Controller。
 
-### 考勤管理
-- `GET /api/leave` - 获取请假记录
-- `POST /api/leave` - 提交请假申请
-- `GET /api/leave/balance` - 查询假期余额
-- `GET /api/holidays` - 获取节假日列表
+## 测试
 
-### 项目管理
-- `GET /api/projects` - 获取项目列表
-- `POST /api/projects` - 创建项目
-- `GET /api/projects/{id}/tasks` - 获取项目任务
-
-### 系统管理
-- `GET /api/users` - 获取用户列表
-- `GET /api/roles` - 获取角色列表
-- `GET /api/permissions` - 获取权限列表
-
-更多API详情请参考具体Controller类的接口定义。
-
-## 开发说明
-
-### 代码规范
-- 使用Lombok简化实体类代码
-- RESTful API设计规范
-- 统一异常处理与响应格式
-- DTO对象用于数据传输
-- Service层处理业务逻辑
-
-### 安全机制
-- Spring Security + JWT认证
-- RBAC权限控制模型
-- 接口权限注解
-- 密码加密存储
-
-### 数据校验
-- 使用Spring Boot Validation
-- 实体字段校验注解
-- 自定义校验器
-
-### 测试
 ```bash
-# 运行所有测试
-mvn test
-
-# 运行特定测试类
-mvn test -Dtest=YourTestClass
-
-# 生成测试报告
-mvn test jacoco:report
+mvn test                          # 全部测试（24 个测试类）
+mvn test -Dtest=ClassName         # 指定测试类
 ```
 
-## 部署指南
+jqwik 用于属性化测试（如审批流状态机），H2 提供测试期内存数据库。
 
-### 生产环境配置
-
-1. 创建生产配置文件 `application-prod.yml`
-2. 修改数据库连接为生产环境地址
-3. 配置JWT密钥为强密码
-4. 设置 `spring.jpa.hibernate.ddl-auto=validate`
-5. 配置日志级别为 `info` 或 `warn`
-
-### 打包部署
+## 部署
 
 ```bash
-# 打包
 mvn clean package -DskipTests
-
-# 运行
-java -jar target/simple-oa-0.0.1-SNAPSHOT.jar --spring.profiles.active=prod
+java -jar target/simple-oa-0.0.1-SNAPSHOT.jar
 ```
 
-### Docker部署（可选）
-
-创建 `Dockerfile`:
-
-```dockerfile
-FROM openjdk:17-jdk-slim
-WORKDIR /app
-COPY target/simple-oa-0.0.1-SNAPSHOT.jar app.jar
-EXPOSE 8989
-ENTRYPOINT ["java", "-jar", "app.jar"]
-```
-
-构建并运行：
-
-```bash
-docker build -t simple-oa .
-docker run -p 8989:8989 -e SPRING_PROFILES_ACTIVE=prod simple-oa
-```
+生产 checklist：
+1. `JWT_SECRET` 使用强随机值并通过环境变量注入
+2. `ddl-auto` 调整为 `validate`
+3. 数据库/Redis 密码仅存在于部署环境，不入仓库
+4. 前端构建产物经 Nginx 同源反代 `/api` 与 `/uploads`（无需额外 CORS）
+5. `uploads/` 目录持久化并定期备份
 
 ## 注意事项
 
-1. **敏感信息**: 生产环境请勿在配置文件中明文存储数据库密码和JWT密钥，建议使用环境变量或配置中心
-2. **文件上传**: 生产环境需配置文件上传路径为专门的存储服务或云存储
-3. **数据库备份**: 建议配置定期数据库备份策略
-4. **日志管理**: 生产环境建议使用ELK或其他日志收集系统
-5. **API文档**: 建议集成Swagger或OpenAPI生成在线API文档
-
-## 🔗 相关项目
-
-- **后端项目**: [OA Frontend](../oa-frontend)
-
-## 许可证
-
-本项目仅供内部使用。
-
-## 联系方式
-
-如有问题请联系项目维护者。
+- `TestReimbursementController`（`/api/test/reimbursement`）为开发期遗留的测试端点，生产部署前建议移除或加权限约束
+- 仓库内 `application-local.yml` 属于本地私有配置，**严禁提交**（已被 gitignore）
 
 ---
 
-**版本**: 0.0.1-SNAPSHOT  
-**最后更新**: 2025年1月
+**版本**：0.0.1-SNAPSHOT · **前端仓库**：[../oa-frontend](../oa-frontend)

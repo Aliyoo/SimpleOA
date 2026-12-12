@@ -4,7 +4,7 @@
       <article v-for="approval in approvals" :key="approval.id" class="mobile-approval-card">
         <header class="mobile-approval-card__header">
           <el-checkbox
-            v-if="approval.status === 'PENDING'"
+            v-if="canAct(approval)"
             :model-value="isSelected(approval.id)"
             :aria-label="`选择${getTitle(approval)}`"
             @change="toggleSelection(approval, $event)"
@@ -28,7 +28,7 @@
 
         <footer class="mobile-approval-card__actions">
           <el-button size="small" @click="$emit('view', approval)">查看</el-button>
-          <template v-if="approval.status === 'PENDING'">
+          <template v-if="canAct(approval)">
             <el-button size="small" type="success" @click="$emit('approve', approval)">同意</el-button>
             <el-button
               v-if="requestType === 'REIMBURSEMENT'"
@@ -61,6 +61,7 @@
 
 <script setup>
 import { computed } from 'vue'
+import { formatLeaveType, formatLeaveStatus, getLeaveStatusTagType } from '../utils/format.js'
 
 const props = defineProps({
   approvals: { type: Array, default: () => [] },
@@ -98,31 +99,19 @@ const getTitle = (approval) => {
   return '未知审批类型'
 }
 
-const getDisplayStatus = (approval) => approval.reimbursementRequest?.status || approval.status
+const getDisplayStatus = (approval) => approval.leaveRequest?.status || approval.reimbursementRequest?.status || approval.status
 
-const getStatusText = (status) =>
-  ({
-    DRAFT: '草稿',
-    PENDING: '待审批',
-    PENDING_MANAGER_APPROVAL: '待项目经理审批',
-    PENDING_LEADER_APPROVAL: '待领导审批',
-    PENDING_FINANCE_REVIEW: '待财务审查',
-    APPROVED: '已通过',
-    RETURNED: '已驳回待修改',
-    REJECTED: '已拒绝'
-  })[status] || status
+const getStatusText = (status) => props.requestType === 'LEAVE' ? (status === 'PENDING' ? '待审批' : formatLeaveStatus(status)) : ({ DRAFT: '草稿', PENDING: '待审批', PENDING_MANAGER_APPROVAL: '待项目经理审批', PENDING_LEADER_APPROVAL: '待领导审批', PENDING_FINANCE_REVIEW: '待财务审查', APPROVED: '已通过', RETURNED: '已驳回待修改', REJECTED: '已拒绝' })[status] || status
 
-const getStatusTagType = (status) =>
-  ({
-    DRAFT: 'info',
-    PENDING: 'warning',
-    PENDING_MANAGER_APPROVAL: 'warning',
-    PENDING_LEADER_APPROVAL: 'warning',
-    PENDING_FINANCE_REVIEW: 'warning',
-    APPROVED: 'success',
-    RETURNED: 'warning',
-    REJECTED: 'danger'
-  })[status] || 'info'
+const getStatusTagType = (status) => props.requestType === 'LEAVE' ? (status === 'PENDING' ? 'warning' : getLeaveStatusTagType(status)) : ({ DRAFT: 'info', PENDING: 'warning', PENDING_MANAGER_APPROVAL: 'warning', PENDING_LEADER_APPROVAL: 'warning', PENDING_FINANCE_REVIEW: 'warning', APPROVED: 'success', RETURNED: 'warning', REJECTED: 'danger' })[status] || 'info'
+
+const canAct = (approval) => {
+  if (approval.status !== 'PENDING') return false
+  if (props.requestType === 'LEAVE') {
+    return ['PENDING_MANAGER_APPROVAL', 'PENDING_HR_APPROVAL'].includes(approval.leaveRequest?.status)
+  }
+  return true
+}
 
 const getDetails = (approval) => {
   if (approval.workTimeRecord) {
@@ -137,7 +126,9 @@ const getDetails = (approval) => {
   }
   if (approval.leaveRequest)
     return [
-      { label: '请假类型', value: approval.leaveRequest.type },
+      { label: '请假类型', value: formatLeaveType(approval.leaveRequest.leaveType) },
+      { label: '原因', value: approval.leaveRequest.reason },
+      { label: '请假天数', value: approval.leaveRequest.leaveDays },
       {
         label: '开始日期',
         value: approval.leaveRequest.startDate ? props.formatDate(approval.leaveRequest.startDate) : ''

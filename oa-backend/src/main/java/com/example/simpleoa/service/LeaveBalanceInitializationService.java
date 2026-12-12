@@ -61,6 +61,14 @@ public interface LeaveBalanceInitializationService {
     boolean recalculateUserBalance(Long userId, Integer year);
 
     /**
+     * 仅按当前年假规则重算年假额度，并保留已用天数。
+     * @param userId 用户ID
+     * @param year 年份
+     * @return 是否更新成功
+     */
+    boolean recalculateUserAnnualLeaveBalance(Long userId, Integer year);
+
+    /**
      * 批量重新计算指定年份的假期余额
      * @param userIds 用户ID列表
      * @param year 年份

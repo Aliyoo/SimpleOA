@@ -72,19 +72,7 @@
           </el-form-item>
 
         <el-form-item label="部门">
-          <el-select
-            v-model="queryForm.departmentId"
-            placeholder="选择部门"
-            clearable
-            style="width: 150px"
-          >
-            <el-option
-              v-for="dept in departments"
-              :key="dept.id"
-              :label="dept.name"
-              :value="dept.id"
-            />
-          </el-select>
+          <el-input v-model="queryForm.departmentId" placeholder="输入部门名称" clearable style="width: 180px" />
         </el-form-item>
 
         <el-form-item label="假期类型">
@@ -276,10 +264,10 @@
         <el-form-item label="调整天数" prop="adjustmentDays">
           <el-input-number
             v-model="adjustForm.adjustmentDays"
-            :min="0.5"
+            :min="1"
             :max="30"
-            :step="0.5"
-            :precision="1"
+            :step="1"
+            :precision="0"
           />
         </el-form-item>
 
@@ -349,14 +337,6 @@
             </span>
           </el-descriptions-item>
 
-          <el-descriptions-item label="工龄" v-if="selectedBalance.seniorityYears">
-            {{ selectedBalance.seniorityYears }}年
-          </el-descriptions-item>
-
-          <el-descriptions-item label="应用规则" v-if="selectedBalance.appliedRule">
-            {{ selectedBalance.appliedRule.description }}
-          </el-descriptions-item>
-
           <el-descriptions-item label="创建时间">
             {{ formatDateTime(selectedBalance.createdAt) }}
           </el-descriptions-item>
@@ -395,7 +375,6 @@ const columns = [
   { prop: 'totalDays', label: '总天数', sortable: true, slot: 'totalDays' },
   { prop: 'usedDays', label: '已使用', sortable: true, slot: 'usedDays' },
   { prop: 'remainingDays', label: '剩余天数', slot: 'remainingDays' },
-  { prop: 'seniorityYears', label: '工龄(年)', sortable: true },
   { prop: 'action', label: '操作', width: 160, fixed: 'right', slot: 'action' }
 ]
 
@@ -414,14 +393,6 @@ const availableYears = computed(() => {
 })
 
 const currentYear = computed(() => new Date().getFullYear())
-
-// 部门列表（示例）
-const departments = ref([
-  { id: 1, name: '技术部' },
-  { id: 2, name: '人力资源部' },
-  { id: 3, name: '财务部' },
-  { id: 4, name: '市场部' }
-])
 
 // 对话框状态
 const batchInitDialogVisible = ref(false)
@@ -455,7 +426,7 @@ const adjustRules = {
   ],
   adjustmentDays: [
     { required: true, message: '请输入调整天数', trigger: 'blur' },
-    { type: 'number', required: true, min: 0.5, max: 30, message: '调整天数应在0.5-30之间', trigger: 'blur' }
+    { type: 'number', required: true, min: 1, max: 30, message: '调整天数应在1-30个整数天之间', trigger: 'blur' }
   ],
   reason: [
     { required: true, message: '请输入调整原因', trigger: 'blur' },
@@ -494,20 +465,6 @@ const fetchBalanceData = async () => {
     } else {
       balanceData.value = response.data
       pagination.total = response.data.length
-    }
-
-    // 过滤数据
-    if (queryForm.status) {
-      balanceData.value = balanceData.value.filter(item => {
-        const remaining = item.remainingDays
-        if (queryForm.status === 'warning') {
-          return remaining > 1 && remaining <= 3
-        } else if (queryForm.status === 'insufficient') {
-          return remaining <= 1
-        } else {
-          return remaining > 3
-        }
-      })
     }
 
   } catch (error) {
@@ -711,7 +668,7 @@ const getLeaveTypeName = (leaveType) => {
     'MATERNITY_LEAVE': '产假',
     'PATERNITY_LEAVE': '陪产假',
     'BEREAVEMENT_LEAVE': '丧假',
-    'OTHER_LEAVE': '其他'
+    'OTHER': '其他'
   }
   return typeMap[leaveType] || leaveType
 }
@@ -725,7 +682,7 @@ const getLeaveTypeColor = (leaveType) => {
     'MATERNITY_LEAVE': 'danger',
     'PATERNITY_LEAVE': 'warning',
     'BEREAVEMENT_LEAVE': 'info',
-    'OTHER_LEAVE': ''
+    'OTHER': ''
   }
   return colorMap[leaveType] || ''
 }

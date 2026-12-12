@@ -14,6 +14,7 @@ import java.util.Map;
 public interface LeaveService {
     // 基础CRUD操作
     LeaveRequest createLeave(LeaveRequest leaveRequest);
+    LeaveRequest createLeaveDraft(LeaveRequest leaveRequest);
     LeaveRequest updateLeave(LeaveRequest leaveRequest);
     void deleteLeave(Long id);
     LeaveRequest getLeaveById(Long id);
@@ -22,6 +23,7 @@ public interface LeaveService {
     
     // 申请和审批相关
     LeaveRequest applyLeave(LeaveRequest leaveRequest);
+    LeaveRequest submitLeaveDraft(Long id);
     LeaveRequest approveLeave(Long id, String comment);
     LeaveRequest rejectLeave(Long id, String comment);
     LeaveRequest cancelLeave(Long id);

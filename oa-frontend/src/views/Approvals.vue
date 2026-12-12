@@ -169,7 +169,7 @@
               </template>
               <template #leaveType="{ row }">
                 <template v-if="row.leaveRequest">
-                  {{ row.leaveRequest.type || '' }}
+                  {{ formatLeaveType(row.leaveRequest.leaveType) }}
                 </template>
               </template>
               <template #leaveStartDate="{ row }">
@@ -183,8 +183,8 @@
                 </template>
               </template>
               <template #leaveStatus="{ row }">
-                <el-tag :type="getStatusTagType(row.status)">
-                  {{ getStatusText(row.status) }}
+                <el-tag :type="getLeaveStatusTagType(row.leaveRequest?.status || row.status)">
+                  {{ formatLeaveStatus(row.leaveRequest?.status || row.status) }}
                 </el-tag>
               </template>
               <template #leaveCreateTime="{ row }">
@@ -192,10 +192,10 @@
               </template>
               <template #action="{ row }">
                 <el-button size="small" @click="handleView(row)">查看</el-button>
-                <el-button v-if="row.status === 'PENDING'" size="small" type="success" @click="handleApprove(row)"
+                <el-button v-if="isApprovalActionable(row)" size="small" type="success" @click="handleApprove(row)"
                   >同意</el-button
                 >
-                <el-button v-if="row.status === 'PENDING'" size="small" type="danger" @click="handleReject(row)"
+                <el-button v-if="isApprovalActionable(row)" size="small" type="danger" @click="handleReject(row)"
                   >拒绝</el-button
                 >
               </template>
@@ -401,7 +401,7 @@ import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import api from '../utils/axios'
 import { BaseTable, MobileApprovalCards } from '../components'
-import { formatMoney, formatDate, formatReimbursementStatus, getReimbursementStatusTagType } from '../utils/format.js'
+import { formatMoney, formatDate, formatReimbursementStatus, getReimbursementStatusTagType, formatLeaveType, formatLeaveStatus, getLeaveStatusTagType } from '../utils/format.js'
 
 // 懒加载组件
 const ReimbursementDetail = defineAsyncComponent(() => import('./ReimbursementDetail.vue'))
@@ -672,8 +672,11 @@ const closeDetailDialog = () => {
 
 const handleApprove = async (approval) => {
   try {
-    // 更新审批流程状态
-    await api.put(`/api/approval/${approval.id}?status=APPROVED`)
+    if (approval.requestType === 'LEAVE' && approval.leaveRequest?.id) {
+      await api.post(`/api/leave/approve/${approval.leaveRequest.id}`)
+    } else {
+      await api.put(`/api/approval/${approval.id}?status=APPROVED`)
+    }
 
     // 如果是工时审批，同时更新工时记录状态
     if (approval.requestType === 'WORKTIME' && approval.workTimeRecord && approval.workTimeRecord.id) {
@@ -710,8 +713,11 @@ const handleReject = async (approval) => {
       }
     })
 
-    // 更新审批流程状态,传递拒绝原因
-    await api.put(`/api/approval/${approval.id}?status=REJECTED&comment=${encodeURIComponent(comment)}`)
+    if (approval.requestType === 'LEAVE' && approval.leaveRequest?.id) {
+      await api.post(`/api/leave/reject/${approval.leaveRequest.id}`, null, { params: { comment } })
+    } else {
+      await api.put(`/api/approval/${approval.id}?status=REJECTED&comment=${encodeURIComponent(comment)}`)
+    }
 
     // 刷新审批列表
     await fetchApprovals()
@@ -778,7 +784,7 @@ const handleBatchApprove = async () => {
     })
 
     loading.value = true
-    const pendingApprovals = selectedApprovals.value.filter((item) => item.status === 'PENDING')
+    const pendingApprovals = selectedApprovals.value.filter(isApprovalActionable)
 
     if (pendingApprovals.length === 0) {
       ElMessage.warning('选中的记录中没有待审批的记录')
@@ -820,7 +826,7 @@ const handleBatchReject = async () => {
     })
 
     loading.value = true
-    const pendingApprovals = selectedApprovals.value.filter((item) => item.status === 'PENDING')
+    const pendingApprovals = selectedApprovals.value.filter(isApprovalActionable)
 
     if (pendingApprovals.length === 0) {
       ElMessage.warning('选中的记录中没有待审批的记录')
@@ -851,10 +857,17 @@ const handleSelectionChange = (selection) => {
   selectedApprovals.value = selection
 }
 
-// 判断行是否可选择（只有待审批的记录可以选择）
-const isSelectable = (row) => {
-  return row.status === 'PENDING'
+// 以审批流和请假业务单状态共同判断，避免处理已失效的请假待办。
+const isApprovalActionable = (row) => {
+  if (row.status !== 'PENDING') return false
+  if (row.requestType === 'LEAVE' || row.leaveRequest) {
+    return ['PENDING_MANAGER_APPROVAL', 'PENDING_HR_APPROVAL'].includes(row.leaveRequest?.status)
+  }
+  return true
 }
+
+// 判断行是否可选择（只有有效的待审批记录可以选择）
+const isSelectable = (row) => isApprovalActionable(row)
 
 // 筛选处理
 const handleFilter = () => {
@@ -921,6 +934,8 @@ const getStatusText = (status) => {
     PENDING: '待审批',
     PENDING_MANAGER_APPROVAL: '待项目经理审批',
     PENDING_LEADER_APPROVAL: '待领导审批',
+    PENDING_HR_APPROVAL: '待人事审批',
+    CANCELLED: '已撤回',
     PENDING_FINANCE_REVIEW: '待财务审查',
     APPROVED: '已通过',
     RETURNED: '已驳回待修改',
@@ -936,6 +951,8 @@ const getStatusTagType = (status) => {
     PENDING: 'warning',
     PENDING_MANAGER_APPROVAL: 'warning',
     PENDING_LEADER_APPROVAL: 'warning',
+    PENDING_HR_APPROVAL: 'warning',
+    CANCELLED: 'info',
     PENDING_FINANCE_REVIEW: 'warning',
     APPROVED: 'success',
     RETURNED: 'warning',

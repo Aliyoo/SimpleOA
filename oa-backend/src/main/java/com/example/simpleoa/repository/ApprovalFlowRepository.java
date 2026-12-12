@@ -4,17 +4,27 @@ import com.example.simpleoa.model.ApprovalFlow;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import jakarta.persistence.LockModeType;
 
 import java.util.Date;
 import java.util.List;
 
 public interface ApprovalFlowRepository extends JpaRepository<ApprovalFlow, Long> {
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT af FROM ApprovalFlow af WHERE af.id = :id")
+    java.util.Optional<ApprovalFlow> findByIdForUpdate(@Param("id") Long id);
+
     List<ApprovalFlow> findByWorkTimeRecordId(Long workTimeRecordId);
 
     List<ApprovalFlow> findByLeaveRequestId(Long leaveRequestId);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT af FROM ApprovalFlow af WHERE af.leaveRequest.id = :leaveRequestId AND af.status = 'PENDING'")
+    List<ApprovalFlow> findPendingByLeaveRequestIdForUpdate(@Param("leaveRequestId") Long leaveRequestId);
 
     List<ApprovalFlow> findByBusinessTripRequestId(Long businessTripRequestId);
 

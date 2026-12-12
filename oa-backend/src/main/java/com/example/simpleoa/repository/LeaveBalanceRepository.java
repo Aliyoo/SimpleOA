@@ -3,7 +3,9 @@ package com.example.simpleoa.repository;
 import com.example.simpleoa.model.LeaveBalance;
 import com.example.simpleoa.model.LeaveType;
 import com.example.simpleoa.model.User;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -13,7 +15,12 @@ import java.util.Optional;
 
 @Repository
 public interface LeaveBalanceRepository extends JpaRepository<LeaveBalance, Long> {
-    
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT lb FROM LeaveBalance lb WHERE lb.user.id = :userId AND lb.year = :year AND lb.leaveType = :leaveType")
+    Optional<LeaveBalance> findByUserIdAndYearAndLeaveTypeForUpdate(@Param("userId") Long userId,
+                                                                    @Param("year") Integer year,
+                                                                    @Param("leaveType") LeaveType leaveType);
+
     // 查找用户某年某类型的请假余额 - 使用 User ID
     @Query("SELECT lb FROM LeaveBalance lb WHERE lb.user.id = :userId AND lb.year = :year AND lb.leaveType = :leaveType")
     Optional<LeaveBalance> findByUserIdAndYearAndLeaveType(@Param("userId") Long userId, @Param("year") Integer year, @Param("leaveType") LeaveType leaveType);

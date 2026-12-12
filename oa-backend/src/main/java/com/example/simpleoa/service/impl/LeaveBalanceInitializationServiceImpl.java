@@ -68,7 +68,7 @@ public class LeaveBalanceInitializationServiceImpl implements LeaveBalanceInitia
         "MATERNITY_LEAVE", new LeaveTypeInfo("产假", false, 98),
         "PATERNITY_LEAVE", new LeaveTypeInfo("陪产假", false, 15),
         "BEREAVEMENT_LEAVE", new LeaveTypeInfo("丧假", false, 3),
-        "OTHER_LEAVE", new LeaveTypeInfo("其他", false, 0)
+        "OTHER", new LeaveTypeInfo("其他", false, 0)
     );
 
     @Override
@@ -235,7 +235,8 @@ public class LeaveBalanceInitializationServiceImpl implements LeaveBalanceInitia
         logger.info("执行{}年到{}年的假期结转", fromYear, toYear);
 
         List<LeaveBalance> fromYearBalances = leaveBalanceRepository.findByYear(fromYear);
-        int totalUsers = fromYearBalances.size() / LEAVE_TYPES.size(); // 估算用户数
+        int totalUsers = (int) fromYearBalances.stream().map(LeaveBalance::getUserId)
+                .filter(Objects::nonNull).distinct().count();
         int processedUsers = 0;
         BigDecimal totalCarryoverDays = BigDecimal.ZERO;
         List<String> errors = new ArrayList<>();
@@ -312,8 +313,9 @@ public class LeaveBalanceInitializationServiceImpl implements LeaveBalanceInitia
                 String leaveType = entry.getKey();
                 Integer newTotalDays = entry.getValue().intValue();
 
+                LeaveType leaveTypeEnum = LeaveType.valueOf(leaveType);
                 Optional<LeaveBalance> existingBalanceOpt = currentBalances.stream()
-                    .filter(b -> leaveType.equals(b.getLeaveType()))
+                    .filter(b -> leaveTypeEnum.equals(b.getLeaveType()))
                     .findFirst();
 
                 if (existingBalanceOpt.isPresent()) {
@@ -327,7 +329,6 @@ public class LeaveBalanceInitializationServiceImpl implements LeaveBalanceInitia
                     leaveBalanceRepository.save(balance);
                 } else {
                     // 创建新记录
-                    LeaveType leaveTypeEnum = LeaveType.valueOf(leaveType);
                     initializeUserLeaveTypeBalance(userId, year, leaveTypeEnum, newTotalDays);
                 }
             }
@@ -337,6 +338,36 @@ public class LeaveBalanceInitializationServiceImpl implements LeaveBalanceInitia
 
         } catch (Exception e) {
             logger.error("重新计算用户{}年{}假期余额失败: {}", userId, year, e.getMessage(), e);
+            return false;
+        }
+    }
+
+    @Override
+    @Transactional
+    public boolean recalculateUserAnnualLeaveBalance(Long userId, Integer year) {
+        try {
+            AnnualLeaveCalculation calculation = annualLeaveRuleService.calculateAnnualLeave(userId, year);
+            if (calculation == null || calculation.getTotalDays() == null) {
+                throw new IllegalStateException("年假规则未返回有效额度");
+            }
+            int newTotalDays = calculation.getTotalDays().intValueExact();
+            if (newTotalDays < 0) {
+                throw new IllegalStateException("年假额度不能为负数");
+            }
+            Optional<LeaveBalance> existing = leaveBalanceRepository.findByUserIdAndYearAndLeaveTypeForUpdate(
+                    userId, year, LeaveType.ANNUAL_LEAVE);
+            if (existing.isPresent()) {
+                LeaveBalance balance = existing.get();
+                int usedDays = balance.getUsedDays() == null ? 0 : balance.getUsedDays();
+                balance.setTotalDays(newTotalDays);
+                balance.setRemainingDays(Math.max(0, newTotalDays - usedDays));
+                leaveBalanceRepository.save(balance);
+            } else {
+                initializeUserLeaveTypeBalance(userId, year, LeaveType.ANNUAL_LEAVE, newTotalDays);
+            }
+            return true;
+        } catch (Exception e) {
+            logger.error("重算用户{}年{}年假余额失败: {}", userId, year, e.getMessage(), e);
             return false;
         }
     }
@@ -378,7 +409,7 @@ public class LeaveBalanceInitializationServiceImpl implements LeaveBalanceInitia
     @Override
     public boolean isBalanceInitialized(Long userId, Integer year) {
         List<LeaveBalance> balances = leaveBalanceRepository.findByUserIdAndYear(userId, year);
-        return !balances.isEmpty();
+        return isInitialized(balances);
     }
 
     @Override
@@ -405,6 +436,8 @@ public class LeaveBalanceInitializationServiceImpl implements LeaveBalanceInitia
 
         List<LeaveBalance> yearBalances = leaveBalanceRepository.findByYear(year);
         int totalRecords = yearBalances.size();
+        int totalUsers = (int) yearBalances.stream().map(LeaveBalance::getUserId)
+                .filter(Objects::nonNull).distinct().count();
 
         try {
             leaveBalanceRepository.deleteAll(yearBalances);
@@ -412,8 +445,8 @@ public class LeaveBalanceInitializationServiceImpl implements LeaveBalanceInitia
 
             return InitializationResult.builder()
                 .year(year)
-                .totalUsers(totalRecords / LEAVE_TYPES.size())
-                .successCount(totalRecords / LEAVE_TYPES.size())
+                .totalUsers(totalUsers)
+                .successCount(totalUsers)
                 .failureCount(0)
                 .errors(Collections.emptyList())
                 .build();
@@ -422,9 +455,9 @@ public class LeaveBalanceInitializationServiceImpl implements LeaveBalanceInitia
             logger.error("重置{}年假期余额失败: {}", year, e.getMessage(), e);
             return InitializationResult.builder()
                 .year(year)
-                .totalUsers(totalRecords / LEAVE_TYPES.size())
+                .totalUsers(totalUsers)
                 .successCount(0)
-                .failureCount(totalRecords / LEAVE_TYPES.size())
+                .failureCount(totalUsers)
                 .errors(Arrays.asList("重置失败: " + e.getMessage()))
                 .build();
         }
@@ -468,11 +501,11 @@ public class LeaveBalanceInitializationServiceImpl implements LeaveBalanceInitia
 
         for (User user : activeUsers) {
             List<LeaveBalance> balances = leaveBalanceRepository.findByUserIdAndYear(user.getId(), year);
-            if (!balances.isEmpty()) {
+            if (isInitialized(balances)) {
                 initializedUsers++;
-
-                // 统计各类型假期初始化情况
-                for (LeaveBalance balance : balances) {
+            }
+            for (LeaveBalance balance : balances) {
+                if (balance.getLeaveType() != null) {
                     leaveTypeStats.merge(balance.getLeaveType().name(), 1, Integer::sum);
                 }
             }
@@ -481,6 +514,16 @@ public class LeaveBalanceInitializationServiceImpl implements LeaveBalanceInitia
         int uninitializedUsers = totalUsers - initializedUsers;
 
         return new InitializationStatusReport(totalUsers, initializedUsers, uninitializedUsers, leaveTypeStats);
+    }
+
+    private Set<LeaveType> requiredQuotaTypes() {
+        return Set.of(LeaveType.ANNUAL_LEAVE, LeaveType.SICK_LEAVE, LeaveType.PERSONAL_LEAVE);
+    }
+
+    private boolean isInitialized(List<LeaveBalance> balances) {
+        Set<LeaveType> initializedTypes = balances.stream()
+                .map(LeaveBalance::getLeaveType).filter(Objects::nonNull).collect(Collectors.toSet());
+        return initializedTypes.containsAll(requiredQuotaTypes());
     }
 
     @Override
@@ -590,8 +633,6 @@ public class LeaveBalanceInitializationServiceImpl implements LeaveBalanceInitia
      */
     private BigDecimal executeUserCarryover(Long userId, Integer fromYear, Integer toYear, List<LeaveBalance> balances) {
         BigDecimal totalCarryoverDays = BigDecimal.ZERO;
-        BigDecimal carryoverLimit = BigDecimal.valueOf(getCarryoverLimit());
-
         for (LeaveBalance balance : balances) {
             LeaveType leaveType = balance.getLeaveType();
 

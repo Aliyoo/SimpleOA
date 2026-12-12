@@ -6,6 +6,7 @@ import com.example.simpleoa.dto.leave.SeniorityInfo;
 import com.example.simpleoa.model.LeaveBalance;
 import com.example.simpleoa.model.LeaveBalanceAdjustment;
 import com.example.simpleoa.model.LeaveBalanceCarryover;
+import com.example.simpleoa.model.LeaveType;
 import com.example.simpleoa.model.User;
 import com.example.simpleoa.service.AnnualLeaveRuleService;
 import com.example.simpleoa.service.LeaveBalanceInitializationService;
@@ -22,6 +23,8 @@ import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.interceptor.TransactionAspectSupport;
 import org.springframework.web.bind.annotation.*;
 
 import jakarta.validation.Valid;
@@ -30,6 +33,10 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.Set;
+import java.util.stream.Collectors;
 import java.util.concurrent.CompletableFuture;
 
 /**
@@ -58,6 +65,12 @@ public class LeaveBalanceController {
     @Autowired
     private com.example.simpleoa.repository.LeaveBalanceRepository leaveBalanceRepository;
 
+    @Autowired
+    private com.example.simpleoa.repository.LeaveBalanceAdjustmentRepository adjustmentRepository;
+
+    @Autowired
+    private com.example.simpleoa.repository.UserRepository userRepository;
+
     /**
      * 查询用户的假期余额
      */
@@ -67,6 +80,8 @@ public class LeaveBalanceController {
             @RequestParam(required = false) Long userId,
             @RequestParam(required = false) Integer year,
             @RequestParam(required = false) String leaveType,
+            @RequestParam(required = false) String departmentId,
+            @RequestParam(required = false) String status,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size,
             @RequestParam(defaultValue = "id") String sortBy,
@@ -87,9 +102,14 @@ public class LeaveBalanceController {
             
             if (isAdmin) {
                 // 管理员可以查询所有用户
-                balanceList = leaveBalanceRepository.findByYear(targetYear);
+                balanceList = leaveBalanceRepository.findByYear(targetYear).stream()
+                    .filter(balance -> userId == null || balance.getUserId().equals(userId))
+                    .collect(java.util.stream.Collectors.toList());
             } else {
                 // 普通用户只能查看自己的
+                if (userId != null && !userId.equals(currentUser.getId())) {
+                    return ResponseEntity.status(403).build();
+                }
                 balanceList = leaveBalanceRepository.findByUserIdAndYear(currentUser.getId(), targetYear);
             }
             
@@ -105,14 +125,37 @@ public class LeaveBalanceController {
                     logger.warn("无效的请假类型: {}", leaveType);
                 }
             }
+
+            if (departmentId != null && !departmentId.isBlank()) {
+                balanceList = balanceList.stream()
+                    .filter(balance -> balance.getUser() != null &&
+                            departmentId.equals(balance.getUser().getDepartment()))
+                    .collect(java.util.stream.Collectors.toList());
+            }
+
+            if (status != null && !status.isBlank()) {
+                if (!Arrays.asList("normal", "warning", "insufficient").contains(status)) {
+                    return ResponseEntity.badRequest().build();
+                }
+                balanceList = balanceList.stream().filter(balance -> {
+                    int remaining = balance.getRemainingDays() == null ? 0 : balance.getRemainingDays();
+                    return switch (status) {
+                        case "warning" -> remaining > 1 && remaining <= 3;
+                        case "insufficient" -> remaining <= 1;
+                        default -> remaining > 3;
+                    };
+                }).collect(java.util.stream.Collectors.toList());
+            }
             
             // 分页处理
-            int start = Math.min(page * size, balanceList.size());
-            int end = Math.min(start + size, balanceList.size());
+            int safePage = Math.max(0, page);
+            int safeSize = Math.max(1, Math.min(size, 200));
+            int start = (int) Math.min((long) safePage * safeSize, balanceList.size());
+            int end = Math.min(start + safeSize, balanceList.size());
             List<com.example.simpleoa.model.LeaveBalance> pageContent = balanceList.subList(start, end);
             
             Sort.Direction direction = sortDir.equalsIgnoreCase("desc") ? Sort.Direction.DESC : Sort.Direction.ASC;
-            Pageable pageable = PageRequest.of(page, size, Sort.by(direction, sortBy));
+            Pageable pageable = PageRequest.of(safePage, safeSize, Sort.by(direction, sortBy));
             
             Page<com.example.simpleoa.model.LeaveBalance> balances = 
                 new org.springframework.data.domain.PageImpl<>(pageContent, pageable, balanceList.size());
@@ -146,7 +189,7 @@ public class LeaveBalanceController {
             }
 
             // 这里需要调用余额查询服务
-            List<LeaveBalance> balances = List.of(); // 暂时返回空列表
+            List<LeaveBalance> balances = leaveBalanceRepository.findByUserIdAndYear(userId, year);
             return ResponseEntity.ok(balances);
         } catch (Exception e) {
             logger.error("查询用户年度假期余额失败，用户ID: {}, 年份: {}", userId, year, e);
@@ -218,6 +261,7 @@ public class LeaveBalanceController {
      */
     @PostMapping("/adjust")
     @PreAuthorize("hasAnyRole('ADMIN', 'HR_MANAGER')")
+    @Transactional
     public ResponseEntity<Map<String, Object>> adjustUserBalance(
             @Valid @RequestBody BalanceAdjustmentRequest request,
             Authentication authentication) {
@@ -228,14 +272,71 @@ public class LeaveBalanceController {
                 return ResponseEntity.badRequest().build();
             }
 
-            // 这里需要调用余额调整服务
-            Map<String, Object> result = Map.of(
-                "success", false,
-                "message", "功能待实现"
-            );
+            if (request.getUserId() == null || request.getYear() == null || request.getLeaveType() == null ||
+                    request.getAdjustmentType() == null || request.getAdjustmentDays() == null ||
+                    request.getReason() == null || request.getReason().trim().isEmpty() ||
+                    request.getReason().length() > 255 || request.getAdjustmentDays().signum() <= 0) {
+                return ResponseEntity.badRequest().body(Map.of("success", false, "message", "余额调整字段无效"));
+            }
+            LeaveType leaveType;
+            try {
+                leaveType = LeaveType.valueOf(request.getLeaveType());
+            } catch (IllegalArgumentException e) {
+                return ResponseEntity.badRequest().body(Map.of("success", false, "message", "无效的请假类型"));
+            }
+            if (!Arrays.asList("INCREASE", "DECREASE").contains(request.getAdjustmentType())) {
+                return ResponseEntity.badRequest().body(Map.of("success", false, "message", "调整类型只允许 INCREASE 或 DECREASE"));
+            }
+            int adjustmentDays;
+            try {
+                adjustmentDays = request.getAdjustmentDays().intValueExact();
+            } catch (ArithmeticException e) {
+                return ResponseEntity.badRequest().body(Map.of("success", false, "message", "余额按整数天记录，未定义半天调整口径"));
+            }
+            if (adjustmentDays <= 0) {
+                return ResponseEntity.badRequest().body(Map.of("success", false, "message", "调整天数必须大于零"));
+            }
+            LeaveBalance balance = leaveBalanceRepository.findByUserIdAndYearAndLeaveTypeForUpdate(
+                    request.getUserId(), request.getYear(), leaveType).orElse(null);
+            if (balance == null) {
+                return ResponseEntity.badRequest().body(Map.of("success", false, "message", "请先初始化对应年度余额"));
+            }
+            int beforeTotal = balance.getTotalDays() == null ? 0 : balance.getTotalDays();
+            int beforeRemaining = balance.getRemainingDays() == null ? 0 : balance.getRemainingDays();
+            int used = balance.getUsedDays() == null ? 0 : balance.getUsedDays();
+            int afterTotal = "INCREASE".equals(request.getAdjustmentType())
+                    ? Math.addExact(beforeTotal, adjustmentDays) : beforeTotal - adjustmentDays;
+            if (afterTotal < used) {
+                return ResponseEntity.badRequest().body(Map.of("success", false, "message", "调整后总额度不能低于已使用额度"));
+            }
+            balance.setTotalDays(afterTotal);
+            balance.setRemainingDays(afterTotal - used);
+            leaveBalanceRepository.save(balance);
 
-            return ResponseEntity.ok(result);
+            LeaveBalanceAdjustment audit = new LeaveBalanceAdjustment();
+            audit.setUserId(request.getUserId());
+            audit.setYear(request.getYear());
+            audit.setLeaveType(leaveType.name());
+            audit.setAdjustmentType(request.getAdjustmentType());
+            audit.setAdjustmentDays(java.math.BigDecimal.valueOf(adjustmentDays));
+            audit.setBeforeTotalDays(java.math.BigDecimal.valueOf(beforeTotal));
+            audit.setAfterTotalDays(java.math.BigDecimal.valueOf(afterTotal));
+            audit.setBeforeRemainingDays(java.math.BigDecimal.valueOf(beforeRemaining));
+            audit.setAfterRemainingDays(java.math.BigDecimal.valueOf(afterTotal - used));
+            audit.setReason(request.getReason().trim());
+            audit.setApprovedBy(currentUser.getId());
+            audit.setApprovedAt(java.time.LocalDateTime.now());
+            audit.setCreatedBy(currentUser.getId());
+            adjustmentRepository.save(audit);
+            return ResponseEntity.ok(Map.of("success", true, "message", "余额调整成功", "adjustment", audit));
+        } catch (ArithmeticException e) {
+            return ResponseEntity.badRequest().body(Map.of("success", false, "message", "调整额度超出可记录范围"));
         } catch (Exception e) {
+            try {
+                TransactionAspectSupport.currentTransactionStatus().setRollbackOnly();
+            } catch (org.springframework.transaction.NoTransactionException ignored) {
+                // Direct controller invocation in tests may not be wrapped by a transaction proxy.
+            }
             logger.error("调整用户假期余额失败", e);
             return ResponseEntity.internalServerError().build();
         }
@@ -492,12 +593,26 @@ public class LeaveBalanceController {
             @RequestParam(required = false) String departmentId) {
 
         try {
-            // 这里需要实现统计逻辑
+            int targetYear = year == null ? LocalDate.now().getYear() : year;
+            List<User> users = userRepository.findByEnabledTrue().stream()
+                    .filter(user -> departmentId == null || departmentId.equals(user.getDepartment()))
+                    .collect(Collectors.toList());
+            Set<LeaveType> requiredTypes = Set.of(LeaveType.ANNUAL_LEAVE,
+                    LeaveType.SICK_LEAVE, LeaveType.PERSONAL_LEAVE);
+            List<LeaveBalance> balances = leaveBalanceRepository.findByYear(targetYear);
+            Map<Long, Set<LeaveType>> initializedTypes = balances.stream()
+                    .filter(balance -> balance.getUser() != null && balance.getLeaveType() != null)
+                    .collect(Collectors.groupingBy(LeaveBalance::getUserId,
+                            Collectors.mapping(LeaveBalance::getLeaveType, Collectors.toSet())));
+            long initialized = users.stream().filter(user -> initializedTypes.getOrDefault(
+                    user.getId(), new HashSet<>()).containsAll(requiredTypes)).count();
             Map<String, Object> statistics = Map.of(
-                "totalUsers", 0,
-                "initializedUsers", 0,
-                "uninitializedUsers", 0,
-                "initRate", 0.0
+                "year", targetYear,
+                "department", departmentId == null ? "" : departmentId,
+                "totalUsers", users.size(),
+                "initializedUsers", initialized,
+                "uninitializedUsers", users.size() - initialized,
+                "initRate", users.isEmpty() ? 0.0 : initialized * 100.0 / users.size()
             );
 
             return ResponseEntity.ok(statistics);
@@ -526,7 +641,8 @@ public class LeaveBalanceController {
      */
     private boolean hasAdminRole(User user) {
         return user.getRoles() != null && user.getRoles().stream()
-            .anyMatch(role -> "ROLE_ADMIN".equals(role.getName()) || "HR_MANAGER".equals(role.getName()));
+            .anyMatch(role -> "ROLE_ADMIN".equals(role.getName()) || "ADMIN".equals(role.getName()) ||
+                    "ROLE_HR_MANAGER".equals(role.getName()) || "HR_MANAGER".equals(role.getName()));
     }
 
     /**

@@ -7,7 +7,10 @@ import com.example.simpleoa.repository.LeaveRepository;
 import com.example.simpleoa.repository.UserRepository;
 import com.example.simpleoa.repository.HolidayRepository;
 import com.example.simpleoa.service.LeaveService;
+import com.example.simpleoa.service.ApprovalFlowService;
+import com.example.simpleoa.service.AnnualLeaveRuleService;
 import com.example.simpleoa.service.NotificationService;
+import com.example.simpleoa.service.WorkdayService;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.poi.ss.usermodel.*;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
@@ -38,6 +41,9 @@ public class LeaveServiceCompleteImpl implements LeaveService {
     private final ApprovalFlowRepository approvalFlowRepository;
     private final HolidayRepository holidayRepository;
     private final NotificationService notificationService;
+    private final ApprovalFlowService approvalFlowService;
+    private final AnnualLeaveRuleService annualLeaveRuleService;
+    private final WorkdayService workdayService;
 
     @Autowired
     public LeaveServiceCompleteImpl(LeaveRepository leaveRepository,
@@ -45,13 +51,19 @@ public class LeaveServiceCompleteImpl implements LeaveService {
                                    UserRepository userRepository,
                                    ApprovalFlowRepository approvalFlowRepository,
                                    HolidayRepository holidayRepository,
-                                   NotificationService notificationService) {
+                                   NotificationService notificationService,
+                                   ApprovalFlowService approvalFlowService,
+                                   AnnualLeaveRuleService annualLeaveRuleService,
+                                   WorkdayService workdayService) {
         this.leaveRepository = leaveRepository;
         this.leaveBalanceRepository = leaveBalanceRepository;
         this.userRepository = userRepository;
         this.approvalFlowRepository = approvalFlowRepository;
         this.holidayRepository = holidayRepository;
         this.notificationService = notificationService;
+        this.approvalFlowService = approvalFlowService;
+        this.annualLeaveRuleService = annualLeaveRuleService;
+        this.workdayService = workdayService;
     }
 
     @Override
@@ -60,8 +72,71 @@ public class LeaveServiceCompleteImpl implements LeaveService {
     }
 
     @Override
+    @Transactional
+    public LeaveRequest createLeaveDraft(LeaveRequest draft) {
+        if (draft == null) {
+            throw new IllegalArgumentException("请假草稿内容不能为空");
+        }
+        User currentUser = getCurrentUser();
+        if (currentUser == null) {
+            throw new IllegalStateException("未找到当前登录用户");
+        }
+        if (draft.getLeaveType() == null || draft.getStartDate() == null || draft.getEndDate() == null ||
+                draft.getEndDate().isBefore(draft.getStartDate()) || draft.getReason() == null ||
+                draft.getReason().trim().isEmpty() || draft.getReason().trim().length() > 500) {
+            throw new IllegalArgumentException("请假类型、有效日期范围和不超过500字的事由均为必填项");
+        }
+        if (hasLeaveConflict(currentUser.getId(), draft.getStartDate(), draft.getEndDate())) {
+            throw new IllegalArgumentException("该时间段与已批准的请假记录重叠");
+        }
+        double leaveDays = calculateLeaveDays(draft.getStartDate(), draft.getEndDate());
+        if (leaveDays <= 0) {
+            throw new IllegalArgumentException("所选时间范围没有可计请假天数");
+        }
+        draft.setApplicant(currentUser);
+        draft.setStatus(LeaveStatus.DRAFT);
+        draft.setReason(draft.getReason().trim());
+        draft.setLeaveDays(leaveDays);
+        return leaveRepository.save(draft);
+    }
+
+    @Override
+    @Transactional
     public LeaveRequest updateLeave(LeaveRequest leaveRequest) {
-        return leaveRepository.save(leaveRequest);
+        if (leaveRequest == null || leaveRequest.getId() == null) {
+            throw new IllegalArgumentException("请假申请编号不能为空");
+        }
+        User currentUser = getCurrentUser();
+        if (currentUser == null) {
+            throw new IllegalStateException("未找到当前登录用户");
+        }
+        LeaveRequest existing = leaveRepository.findByIdForUpdate(leaveRequest.getId())
+                .orElseThrow(() -> new IllegalArgumentException("请假申请不存在"));
+        if (existing.getApplicant() == null || !Objects.equals(existing.getApplicant().getId(), currentUser.getId())) {
+            throw new org.springframework.security.access.AccessDeniedException("只能编辑自己的请假申请");
+        }
+        if (existing.getStatus() != LeaveStatus.DRAFT) {
+            throw new IllegalStateException("仅草稿状态的请假申请可以编辑");
+        }
+        if (leaveRequest.getLeaveType() == null || leaveRequest.getStartDate() == null ||
+                leaveRequest.getEndDate() == null || leaveRequest.getEndDate().isBefore(leaveRequest.getStartDate()) ||
+                leaveRequest.getReason() == null || leaveRequest.getReason().trim().isEmpty() ||
+                leaveRequest.getReason().trim().length() > 500) {
+            throw new IllegalArgumentException("请假类型、有效日期范围和不超过500字的事由均为必填项");
+        }
+        if (hasLeaveConflict(currentUser.getId(), leaveRequest.getStartDate(), leaveRequest.getEndDate())) {
+            throw new IllegalArgumentException("该时间段与已批准的请假记录重叠");
+        }
+        double leaveDays = calculateLeaveDays(leaveRequest.getStartDate(), leaveRequest.getEndDate());
+        if (leaveDays <= 0) {
+            throw new IllegalArgumentException("所选时间范围没有可计请假天数");
+        }
+        existing.setLeaveType(leaveRequest.getLeaveType());
+        existing.setStartDate(leaveRequest.getStartDate());
+        existing.setEndDate(leaveRequest.getEndDate());
+        existing.setReason(leaveRequest.getReason().trim());
+        existing.setLeaveDays(leaveDays);
+        return leaveRepository.save(existing);
     }
 
     @Override
@@ -87,9 +162,31 @@ public class LeaveServiceCompleteImpl implements LeaveService {
     @Override
     @Transactional
     public LeaveRequest applyLeave(LeaveRequest leaveRequest) {
+        if (leaveRequest == null) {
+            throw new IllegalArgumentException("请假申请内容不能为空");
+        }
         User currentUser = getCurrentUser();
         if (currentUser == null) {
-            throw new RuntimeException("未找到当前登录用户");
+            throw new IllegalStateException("未找到当前登录用户");
+        }
+        if (leaveRequest.getLeaveType() == null) {
+            throw new IllegalArgumentException("请假类型不能为空");
+        }
+        if (leaveRequest.getStartDate() == null || leaveRequest.getEndDate() == null) {
+            throw new IllegalArgumentException("请假开始和结束时间不能为空");
+        }
+        if (leaveRequest.getEndDate().isBefore(leaveRequest.getStartDate())) {
+            throw new IllegalArgumentException("请假结束时间不能早于开始时间");
+        }
+        if (isQuotaLimitedType(leaveRequest.getLeaveType()) &&
+                leaveRequest.getStartDate().getYear() != leaveRequest.getEndDate().getYear()) {
+            throw new IllegalArgumentException("跨年请假扣额规则尚未配置，请拆分申请或联系管理员");
+        }
+        if (leaveRequest.getReason() == null || leaveRequest.getReason().trim().isEmpty()) {
+            throw new IllegalArgumentException("请假事由不能为空");
+        }
+        if (leaveRequest.getReason().trim().length() > 500) {
+            throw new IllegalArgumentException("请假事由不能超过500个字符");
         }
 
         // 设置申请人
@@ -98,6 +195,9 @@ public class LeaveServiceCompleteImpl implements LeaveService {
 
         // 计算请假天数
         double leaveDays = calculateLeaveDays(leaveRequest.getStartDate(), leaveRequest.getEndDate());
+        if (leaveDays <= 0) {
+            throw new IllegalArgumentException("所选时间范围没有可计请假天数");
+        }
         leaveRequest.setLeaveDays(leaveDays);
 
         // 检查并初始化请假余额
@@ -109,7 +209,7 @@ public class LeaveServiceCompleteImpl implements LeaveService {
             if (!checkLeaveBalance(currentUser.getId(), leaveRequest.getLeaveType(), year, leaveDays)) {
                 Integer remainingDays = leaveBalanceRepository.getRemainingDays(
                     currentUser.getId(), year, leaveRequest.getLeaveType());
-                throw new RuntimeException(String.format("请假余额不足！%s剩余天数：%d天，申请天数：%.1f天",
+                throw new IllegalArgumentException(String.format("请假余额不足！%s剩余天数：%d天，申请天数：%.1f天",
                     leaveRequest.getLeaveType().getDisplayName(),
                     remainingDays != null ? remainingDays : 0,
                     leaveDays));
@@ -118,14 +218,19 @@ public class LeaveServiceCompleteImpl implements LeaveService {
 
         // 检查请假冲突
         if (hasLeaveConflict(currentUser.getId(), leaveRequest.getStartDate(), leaveRequest.getEndDate())) {
-            throw new RuntimeException("该时间段已有请假记录");
+            throw new IllegalArgumentException("该时间段已有请假记录");
+        }
+
+        User manager = findDepartmentManager(currentUser);
+        if (manager == null) {
+            throw new IllegalStateException("未找到可处理该申请的审批人，请联系管理员配置审批角色");
         }
 
         // 保存请假申请
         LeaveRequest savedRequest = leaveRepository.save(leaveRequest);
 
         // 创建审批流程
-        createApprovalFlow(savedRequest);
+        createApprovalFlow(savedRequest, manager);
 
         // 发送通知
         if (notificationService != null) {
@@ -137,88 +242,59 @@ public class LeaveServiceCompleteImpl implements LeaveService {
 
     @Override
     @Transactional
-    public LeaveRequest approveLeave(Long id, String comment) {
-        LeaveRequest leaveRequest = getLeaveById(id);
-        if (leaveRequest == null) {
-            throw new RuntimeException("请假申请不存在");
-        }
-
+    public LeaveRequest submitLeaveDraft(Long id) {
         User currentUser = getCurrentUser();
-
-        // 根据当前状态更新到下一个状态
-        if (leaveRequest.getStatus() == LeaveStatus.PENDING_MANAGER_APPROVAL) {
-            // 部门经理审批通过，转到HR审批
-            leaveRequest.setStatus(LeaveStatus.PENDING_HR_APPROVAL);
-        } else if (leaveRequest.getStatus() == LeaveStatus.PENDING_HR_APPROVAL) {
-            // HR审批通过，最终审批通过
-            leaveRequest.setStatus(LeaveStatus.APPROVED);
-            leaveRequest.setApproveTime(LocalDateTime.now());
-            leaveRequest.setApprover(currentUser);
-
-            // 只对有配额限制的请假类型扣减余额
-            if (isQuotaLimitedType(leaveRequest.getLeaveType())) {
-                int year = leaveRequest.getStartDate().getYear();
-                updateLeaveBalance(leaveRequest.getApplicant().getId(),
-                                leaveRequest.getLeaveType(),
-                                year,
-                                leaveRequest.getLeaveDays());
-            }
+        if (currentUser == null) {
+            throw new IllegalStateException("未找到当前登录用户");
         }
-
-        leaveRequest.setComment(comment);
-        LeaveRequest updatedRequest = leaveRepository.save(leaveRequest);
-
-        // 更新审批流程
-        updateApprovalFlow(id, "APPROVED", comment);
-
-        // 发送通知
-        if (notificationService != null) {
-            notificationService.sendLeaveApprovalNotification(updatedRequest);
+        LeaveRequest draft = leaveRepository.findByIdForUpdate(id)
+                .orElseThrow(() -> new IllegalArgumentException("请假草稿不存在"));
+        if (draft.getApplicant() == null || !Objects.equals(draft.getApplicant().getId(), currentUser.getId())) {
+            throw new org.springframework.security.access.AccessDeniedException("只能提交自己的请假草稿");
         }
+        if (draft.getStatus() != LeaveStatus.DRAFT) {
+            throw new IllegalStateException("仅草稿状态的请假申请可以提交");
+        }
+        return applyLeave(draft);
+    }
 
-        return updatedRequest;
+    @Override
+    @Transactional
+    public LeaveRequest approveLeave(Long id, String comment) {
+        ApprovalFlow flow = findPendingApprovalFlow(id);
+        approvalFlowService.updateApprovalFlowStatus(flow.getId(), "APPROVED", comment);
+        return leaveRepository.findById(id).orElseThrow(() -> new IllegalArgumentException("请假申请不存在"));
     }
 
     @Override
     @Transactional
     public LeaveRequest rejectLeave(Long id, String comment) {
-        LeaveRequest leaveRequest = getLeaveById(id);
-        if (leaveRequest == null) {
-            throw new RuntimeException("请假申请不存在");
-        }
-
-        leaveRequest.setStatus(LeaveStatus.REJECTED);
-        leaveRequest.setComment(comment);
-        LeaveRequest updatedRequest = leaveRepository.save(leaveRequest);
-
-        // 更新审批流程
-        updateApprovalFlow(id, "REJECTED", comment);
-
-        // 发送通知
-        if (notificationService != null) {
-            notificationService.sendLeaveRejectionNotification(updatedRequest);
-        }
-
-        return updatedRequest;
+        ApprovalFlow flow = findPendingApprovalFlow(id);
+        approvalFlowService.updateApprovalFlowStatus(flow.getId(), "REJECTED", comment);
+        return leaveRepository.findById(id).orElseThrow(() -> new IllegalArgumentException("请假申请不存在"));
     }
 
     @Override
     @Transactional
     public LeaveRequest cancelLeave(Long id) {
-        LeaveRequest leaveRequest = getLeaveById(id);
-        if (leaveRequest == null) {
-            throw new RuntimeException("请假申请不存在");
-        }
+        ApprovalFlow flow = findPendingApprovalFlow(id);
+        LeaveRequest leaveRequest = leaveRepository.findByIdForUpdate(id)
+                .orElseThrow(() -> new RuntimeException("请假申请不存在"));
 
         User currentUser = getCurrentUser();
-        if (!leaveRequest.getApplicant().getId().equals(currentUser.getId())) {
-            throw new RuntimeException("只能撤销自己的请假申请");
+        if (currentUser == null || leaveRequest.getApplicant() == null ||
+                !leaveRequest.getApplicant().getId().equals(currentUser.getId())) {
+            throw new org.springframework.security.access.AccessDeniedException("只能撤销自己的请假申请");
         }
 
-        if (leaveRequest.getStatus() == LeaveStatus.APPROVED) {
-            throw new RuntimeException("已通过的申请不能撤销");
+        if (leaveRequest.getStatus() != LeaveStatus.PENDING_MANAGER_APPROVAL &&
+                leaveRequest.getStatus() != LeaveStatus.PENDING_HR_APPROVAL) {
+            throw new IllegalStateException("只有待审批申请可以撤销");
         }
 
+        flow.setStatus("CANCELLED");
+        flow.setUpdateTime(new java.util.Date());
+        approvalFlowRepository.save(flow);
         leaveRequest.setStatus(LeaveStatus.CANCELLED);
         return leaveRepository.save(leaveRequest);
     }
@@ -226,12 +302,14 @@ public class LeaveServiceCompleteImpl implements LeaveService {
     @Override
     public List<LeaveRequest> getApprovalList() {
         User currentUser = getCurrentUser();
-        // 根据当前用户角色返回待审批列表
-        List<LeaveStatus> pendingStatuses = Arrays.asList(
-            LeaveStatus.PENDING_MANAGER_APPROVAL,
-            LeaveStatus.PENDING_HR_APPROVAL
-        );
-        return leaveRepository.findByStatusIn(pendingStatuses);
+        if (currentUser == null) {
+            throw new IllegalStateException("未找到当前登录用户");
+        }
+        return approvalFlowRepository.findByApproverIdAndRequestTypeAndStatus(
+                currentUser.getId(), "LEAVE", "PENDING").stream()
+            .map(ApprovalFlow::getLeaveRequest)
+            .filter(Objects::nonNull)
+            .collect(Collectors.toList());
     }
 
     @Override
@@ -248,7 +326,14 @@ public class LeaveServiceCompleteImpl implements LeaveService {
 
     @Override
     public List<LeaveRequest> getLeavesByStatus(LeaveStatus status) {
-        return leaveRepository.findByStatusIn(Arrays.asList(status));
+        User currentUser = getCurrentUser();
+        if (currentUser == null) {
+            throw new IllegalStateException("未找到当前登录用户");
+        }
+        if (hasLeaveAdministrationRole(currentUser)) {
+            return leaveRepository.findByStatusIn(Collections.singletonList(status));
+        }
+        return leaveRepository.findByApplicantIdAndStatus(currentUser.getId(), status);
     }
 
     @Override
@@ -260,8 +345,8 @@ public class LeaveServiceCompleteImpl implements LeaveService {
     @Override
     public Map<String, Object> getLeaveStatistics(String startDate, String endDate) {
         User currentUser = getCurrentUser();
-        LocalDateTime startDateTime = parseDateTime(startDate);
-        LocalDateTime endDateTime = parseDateTime(endDate);
+        LocalDateTime startDateTime = parseRangeStart(startDate);
+        LocalDateTime endDateTime = parseRangeEnd(endDate);
 
         List<LeaveRequest> leaves = leaveRepository.findByApplicantIdAndDateRange(
             currentUser.getId(), startDateTime, endDateTime);
@@ -271,7 +356,8 @@ public class LeaveServiceCompleteImpl implements LeaveService {
         // 汇总统计
         Map<String, Object> summary = new HashMap<>();
         summary.put("totalCount", leaves.size());
-        summary.put("totalDays", leaves.stream().mapToDouble(LeaveRequest::getLeaveDays).sum());
+        summary.put("totalDays", leaves.stream().mapToDouble(
+                leave -> leave.getLeaveDays() == null ? 0 : leave.getLeaveDays()).sum());
         summary.put("approvedCount", leaves.stream().filter(l -> l.getStatus() == LeaveStatus.APPROVED).count());
         summary.put("pendingCount", leaves.stream().filter(l ->
             l.getStatus() == LeaveStatus.PENDING_MANAGER_APPROVAL ||
@@ -279,8 +365,9 @@ public class LeaveServiceCompleteImpl implements LeaveService {
 
         // 按类型统计
         Map<LeaveType, DoubleSummaryStatistics> typeStats = leaves.stream()
+            .filter(leave -> leave.getLeaveType() != null)
             .collect(Collectors.groupingBy(LeaveRequest::getLeaveType,
-                    Collectors.summarizingDouble(LeaveRequest::getLeaveDays)));
+                    Collectors.summarizingDouble(leave -> leave.getLeaveDays() == null ? 0 : leave.getLeaveDays())));
 
         List<Map<String, Object>> typeDetails = new ArrayList<>();
         for (Map.Entry<LeaveType, DoubleSummaryStatistics> entry : typeStats.entrySet()) {
@@ -299,15 +386,46 @@ public class LeaveServiceCompleteImpl implements LeaveService {
 
     @Override
     public Map<String, Object> getDepartmentStatistics() {
-        // 实现部门统计逻辑
+        User currentUser = getCurrentUser();
+        if (currentUser == null) {
+            throw new IllegalStateException("未找到当前登录用户");
+        }
+        boolean organizationWide = hasLeaveAdministrationRole(currentUser);
+        List<LeaveRequest> visibleLeaves = leaveRepository.findAll().stream()
+            .filter(leave -> leave.getApplicant() != null)
+            .filter(leave -> organizationWide || Objects.equals(
+                    currentUser.getDepartment(), leave.getApplicant().getDepartment()))
+            .collect(Collectors.toList());
         Map<String, Object> statistics = new HashMap<>();
-        // TODO: 实现具体逻辑
+        statistics.put("department", organizationWide ? null : currentUser.getDepartment());
+        statistics.put("totalCount", visibleLeaves.size());
+        statistics.put("totalDays", visibleLeaves.stream().mapToDouble(
+                leave -> leave.getLeaveDays() == null ? 0 : leave.getLeaveDays()).sum());
+        statistics.put("approvedCount", visibleLeaves.stream()
+                .filter(leave -> leave.getStatus() == LeaveStatus.APPROVED).count());
+        statistics.put("pendingCount", visibleLeaves.stream().filter(leave ->
+                leave.getStatus() == LeaveStatus.PENDING_MANAGER_APPROVAL ||
+                leave.getStatus() == LeaveStatus.PENDING_HR_APPROVAL).count());
+        statistics.put("rejectedCount", visibleLeaves.stream()
+                .filter(leave -> leave.getStatus() == LeaveStatus.REJECTED).count());
+        Map<String, Long> byType = visibleLeaves.stream().filter(leave -> leave.getLeaveType() != null)
+                .collect(Collectors.groupingBy(leave -> leave.getLeaveType().name(), Collectors.counting()));
+        statistics.put("byType", byType);
         return statistics;
     }
 
     @Override
     public Map<String, Object> getPersonalStatistics(Long userId, Integer year) {
-        List<LeaveBalance> balances = leaveBalanceRepository.findByUserIdAndYear(userId, year);
+        User currentUser = getCurrentUser();
+        if (currentUser == null) {
+            throw new IllegalStateException("未找到当前登录用户");
+        }
+        Long targetUserId = userId == null ? currentUser.getId() : userId;
+        if (!targetUserId.equals(currentUser.getId()) && !hasLeaveAdministrationRole(currentUser)) {
+            throw new org.springframework.security.access.AccessDeniedException("无权查看其他用户的请假统计");
+        }
+        ensureLeaveBalanceInitialized(targetUserId, year);
+        List<LeaveBalance> balances = leaveBalanceRepository.findByUserIdAndYear(targetUserId, year);
         Map<String, Object> statistics = new HashMap<>();
 
         List<Map<String, Object>> balanceDetails = balances.stream().map(balance -> {
@@ -327,17 +445,16 @@ public class LeaveServiceCompleteImpl implements LeaveService {
 
     @Override
     public List<LeaveBalance> getUserLeaveBalance(Long userId, Integer year) {
-        // 如果没有指定userId，使用当前登录用户
-        if (userId == null) {
-            User currentUser = getCurrentUser();
-            if (currentUser == null) {
-                throw new RuntimeException("未找到当前登录用户");
-            }
-            userId = currentUser.getId();
-            // 确保当前用户的余额已初始化
-            ensureLeaveBalanceInitialized(userId, year);
+        User currentUser = getCurrentUser();
+        if (currentUser == null) {
+            throw new RuntimeException("未找到当前登录用户");
         }
-        return leaveBalanceRepository.findByUserIdAndYear(userId, year);
+        Long targetUserId = userId == null ? currentUser.getId() : userId;
+        if (!targetUserId.equals(currentUser.getId()) && !hasLeaveAdministrationRole(currentUser)) {
+            throw new org.springframework.security.access.AccessDeniedException("无权查看其他用户的请假余额");
+        }
+        ensureLeaveBalanceInitialized(targetUserId, year);
+        return leaveBalanceRepository.findByUserIdAndYear(targetUserId, year);
     }
 
     @Override
@@ -370,9 +487,10 @@ public class LeaveServiceCompleteImpl implements LeaveService {
                 balance.setUser(user);
                 balance.setLeaveType(type);
                 balance.setYear(year);
-                balance.setTotalDays(type.getDefaultDays());
+                int totalDays = getInitialEntitlementDays(userId, year, type);
+                balance.setTotalDays(totalDays);
                 balance.setUsedDays(0);
-                balance.setRemainingDays(type.getDefaultDays());
+                balance.setRemainingDays(totalDays);
                 leaveBalanceRepository.save(balance);
             }
         }
@@ -391,9 +509,10 @@ public class LeaveServiceCompleteImpl implements LeaveService {
                 balance.setUser(user);
                 balance.setLeaveType(type);
                 balance.setYear(year);
-                balance.setTotalDays(type.getDefaultDays());
+                int totalDays = getInitialEntitlementDays(userId, year, type);
+                balance.setTotalDays(totalDays);
                 balance.setUsedDays(0);
-                balance.setRemainingDays(type.getDefaultDays());
+                balance.setRemainingDays(totalDays);
                 leaveBalanceRepository.save(balance);
                 log.info("初始化用户 {} 的 {} 年 {} 类型请假余额", user.getUsername(), year, type.getDisplayName());
             }
@@ -416,12 +535,21 @@ public class LeaveServiceCompleteImpl implements LeaveService {
             startDate, endDate, LeaveStatus.APPROVED);
 
         return overlappingLeaves.stream()
-            .anyMatch(leave -> leave.getApplicant().getId().equals(userId));
+            .anyMatch(leave -> leave.getApplicant() != null &&
+                    Objects.equals(leave.getApplicant().getId(), userId));
     }
 
     @Override
     public byte[] exportLeaveRecords(Long userId, String startDate, String endDate) {
         try (Workbook workbook = new XSSFWorkbook()) {
+            User currentUser = getCurrentUser();
+            if (currentUser == null) {
+                throw new IllegalStateException("未找到当前登录用户");
+            }
+            Long targetUserId = userId == null ? currentUser.getId() : userId;
+            if (!Objects.equals(targetUserId, currentUser.getId()) && !hasLeaveAdministrationRole(currentUser)) {
+                throw new org.springframework.security.access.AccessDeniedException("无权导出其他用户的请假记录");
+            }
             Sheet sheet = workbook.createSheet("请假记录");
 
             // 创建表头
@@ -440,9 +568,9 @@ public class LeaveServiceCompleteImpl implements LeaveService {
             }
 
             // 查询数据
-            LocalDateTime start = parseDateTime(startDate);
-            LocalDateTime end = parseDateTime(endDate);
-            List<LeaveRequest> leaves = leaveRepository.findByApplicantIdAndDateRange(userId, start, end);
+            LocalDateTime start = parseRangeStart(startDate);
+            LocalDateTime end = parseRangeEnd(endDate);
+            List<LeaveRequest> leaves = leaveRepository.findByApplicantIdAndDateRange(targetUserId, start, end);
 
             // 填充数据
             DateTimeFormatter formatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
@@ -469,6 +597,8 @@ public class LeaveServiceCompleteImpl implements LeaveService {
             workbook.write(outputStream);
             return outputStream.toByteArray();
 
+        } catch (org.springframework.security.access.AccessDeniedException e) {
+            throw e;
         } catch (Exception e) {
             log.error("导出请假记录失败", e);
             throw new RuntimeException("导出失败：" + e.getMessage());
@@ -479,9 +609,49 @@ public class LeaveServiceCompleteImpl implements LeaveService {
     private User getCurrentUser() {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
         if (authentication != null && authentication.getName() != null) {
+            if (authentication.getPrincipal() instanceof User) {
+                return (User) authentication.getPrincipal();
+            }
             return userRepository.findByUsername(authentication.getName());
         }
         return null;
+    }
+
+    private ApprovalFlow findPendingApprovalFlow(Long leaveRequestId) {
+        List<ApprovalFlow> pendingFlows = approvalFlowRepository.findPendingByLeaveRequestIdForUpdate(leaveRequestId);
+        LeaveRequest leaveRequest = leaveRepository.findByIdForUpdate(leaveRequestId)
+                .orElseThrow(() -> new IllegalArgumentException("请假申请不存在"));
+        if (leaveRequest.getStatus() != LeaveStatus.PENDING_MANAGER_APPROVAL &&
+                leaveRequest.getStatus() != LeaveStatus.PENDING_HR_APPROVAL) {
+            throw new IllegalStateException("请假申请当前状态不可审批: " + leaveRequest.getStatus());
+        }
+        if (pendingFlows.size() != 1) {
+            throw new IllegalStateException("请假申请必须且只能有一个待处理审批节点");
+        }
+        return pendingFlows.get(0);
+    }
+
+    private int getInitialEntitlementDays(Long userId, Integer year, LeaveType leaveType) {
+        if (leaveType == LeaveType.ANNUAL_LEAVE) {
+            com.example.simpleoa.dto.leave.AnnualLeaveCalculation calculation =
+                    annualLeaveRuleService.calculateAnnualLeave(userId, year);
+            if (calculation == null || calculation.getTotalDays() == null) {
+                throw new IllegalStateException("年假规则未返回有效额度");
+            }
+            try {
+                return calculation.getTotalDays().intValueExact();
+            } catch (ArithmeticException e) {
+                throw new IllegalStateException("年假额度必须为整数天，当前小数额度规则尚未配置", e);
+            }
+        }
+        return leaveType.getDefaultDays();
+    }
+
+    private boolean hasLeaveAdministrationRole(User user) {
+        if (user == null || user.getRoles() == null) return false;
+        return user.getRoles().stream().filter(Objects::nonNull).map(Role::getName)
+                .anyMatch(name -> Arrays.asList("ROLE_ADMIN", "ADMIN", "ROLE_HR_MANAGER",
+                        "HR_MANAGER", "ROLE_HR", "HR").contains(name));
     }
 
     private double calculateLeaveDays(LocalDateTime startDate, LocalDateTime endDate) {
@@ -492,23 +662,17 @@ public class LeaveServiceCompleteImpl implements LeaveService {
      * 计算工作日天数（排除周末和法定节假日）
      */
     private double calculateWorkingDays(LocalDateTime startDateTime, LocalDateTime endDateTime) {
+        if (startDateTime == null || endDateTime == null || endDateTime.isBefore(startDateTime)) {
+            throw new IllegalArgumentException("请假开始和结束时间无效");
+        }
         LocalDate startDate = startDateTime.toLocalDate();
         LocalDate endDate = endDateTime.toLocalDate();
-
-        // 获取期间内的所有节假日
-        Date sqlStartDate = Date.valueOf(startDate);
-        Date sqlEndDate = Date.valueOf(endDate);
-        List<Holiday> holidays = holidayRepository.findByDateBetweenOrderByDate(sqlStartDate.toLocalDate(), sqlEndDate.toLocalDate());
-        Set<LocalDate> holidayDates = holidays.stream()
-                // Date转LocalDate
-            .map(holiday -> holiday.getDate())
-            .collect(Collectors.toSet());
 
         double workingDays = 0;
         LocalDate currentDate = startDate;
 
         while (!currentDate.isAfter(endDate)) {
-            if (isWorkingDay(currentDate, holidayDates)) {
+            if (workdayService.isWorkday(currentDate)) {
                 workingDays += 1;
             }
             currentDate = currentDate.plusDays(1);
@@ -517,41 +681,29 @@ public class LeaveServiceCompleteImpl implements LeaveService {
         return workingDays;
     }
 
-    /**
-     * 判断是否为工作日（排除周末和节假日）
-     */
-    private boolean isWorkingDay(LocalDate date, Set<LocalDate> holidayDates) {
-        // 排除周六周日
-        DayOfWeek dayOfWeek = date.getDayOfWeek();
-        if (dayOfWeek == DayOfWeek.SATURDAY || dayOfWeek == DayOfWeek.SUNDAY) {
-            return false;
-        }
-
-        // 排除法定节假日
-        return !holidayDates.contains(date);
+    private LocalDateTime parseRangeStart(String dateStr) {
+        if (dateStr == null || dateStr.trim().isEmpty()) throw new IllegalArgumentException("开始日期不能为空");
+        String value = dateStr.trim();
+        if (value.length() == 7) return YearMonth.parse(value).atDay(1).atStartOfDay();
+        if (value.length() == 10) return LocalDate.parse(value).atStartOfDay();
+        return LocalDateTime.parse(value, DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm"));
     }
 
-    private LocalDateTime parseDateTime(String dateStr) {
-        if (dateStr.length() == 7) { // YYYY-MM format
-            return LocalDateTime.parse(dateStr + "-01 00:00", DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm"));
-        } else { // YYYY-MM-DD format
-            return LocalDateTime.parse(dateStr + " 00:00", DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm"));
-        }
+    private LocalDateTime parseRangeEnd(String dateStr) {
+        if (dateStr == null || dateStr.trim().isEmpty()) throw new IllegalArgumentException("结束日期不能为空");
+        String value = dateStr.trim();
+        if (value.length() == 7) return YearMonth.parse(value).atEndOfMonth().atTime(LocalTime.MAX);
+        if (value.length() == 10) return LocalDate.parse(value).atTime(LocalTime.MAX);
+        return LocalDateTime.parse(value, DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm"));
     }
 
-    private void createApprovalFlow(LeaveRequest leaveRequest) {
+    private void createApprovalFlow(LeaveRequest leaveRequest, User manager) {
         ApprovalFlow flow = new ApprovalFlow();
         flow.setLeaveRequest(leaveRequest);
         flow.setRequestType("LEAVE");
         flow.setStatus("PENDING");
-        flow.setCreateTime(java.sql.Date.valueOf(LocalDate.now()));
-
-        // 设置审批人（这里需要根据实际业务逻辑设置）
-        // 例如：找到申请人的部门经理
-        User manager = findDepartmentManager(leaveRequest.getApplicant());
-        if (manager != null) {
-            flow.setApprover(manager);
-        }
+        flow.setCreateTime(new java.util.Date());
+        flow.setApprover(manager);
 
         approvalFlowRepository.save(flow);
     }
@@ -571,29 +723,25 @@ public class LeaveServiceCompleteImpl implements LeaveService {
     }
 
     private User findDepartmentManager(User employee) {
-        // 简化实现：根据角色查找审批人
-        // 1. 优先查找同部门的MANAGER角色用户
-        if (employee.getDepartment() != null) {
-            List<User> managers = userRepository.findByDepartmentAndRoles_Name(
-                employee.getDepartment(), "MANAGER");
-            if (!managers.isEmpty()) {
-                return managers.get(0); // 返回第一个经理
-            }
+        if (employee == null) return null;
+        if (employee.getDepartment() == null) return null;
+        for (String roleName : Arrays.asList("ROLE_MANAGER", "MANAGER")) {
+            User manager = firstEligibleApprover(
+                userRepository.findByDepartmentAndRoles_Name(employee.getDepartment(), roleName), employee.getId());
+            if (manager != null) return manager;
         }
-
-        // 2. 查找HR角色用户作为备选审批人
-        List<User> hrUsers = userRepository.findByRoles_Name("HR");
-        if (!hrUsers.isEmpty()) {
-            return hrUsers.get(0);
-        }
-
-        // 3. 查找ADMIN角色用户作为最终备选
-        List<User> adminUsers = userRepository.findByRoles_Name("ADMIN");
-        if (!adminUsers.isEmpty()) {
-            return adminUsers.get(0);
-        }
-
         return null;
+    }
+
+    private User firstEligibleApprover(List<User> candidates, Long applicantId) {
+        if (candidates == null) return null;
+        return candidates.stream()
+            .filter(candidate -> candidate != null && candidate.getId() != null)
+            .filter(candidate -> !candidate.getId().equals(applicantId))
+            .filter(candidate -> candidate.getEnabled() == null || candidate.getEnabled() == 1)
+            .filter(candidate -> candidate.getPersonnelStatus() == null ||
+                    candidate.getPersonnelStatus() != PersonnelStatus.RESIGNED)
+            .findFirst().orElse(null);
     }
 
     /**

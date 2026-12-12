@@ -1,6 +1,7 @@
 package com.example.simpleoa.model;
 
 import jakarta.persistence.*;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
@@ -43,5 +44,15 @@ public class LeaveBalance {
     // 获取用户ID的便捷方法
     public Long getUserId() {
         return user != null ? user.getId() : null;
+    }
+
+    @JsonProperty("userName")
+    public String getUserName() {
+        return user != null ? user.getRealName() : null;
+    }
+
+    @JsonProperty("departmentName")
+    public String getDepartmentName() {
+        return user != null ? user.getDepartment() : null;
     }
 }

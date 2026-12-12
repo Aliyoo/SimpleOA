@@ -4,7 +4,9 @@ import com.example.simpleoa.dto.leave.AnnualLeaveCalculation;
 import com.example.simpleoa.dto.leave.InitializationResult;
 import com.example.simpleoa.model.AnnualLeaveRule;
 import com.example.simpleoa.model.User;
+import com.example.simpleoa.repository.UserRepository;
 import com.example.simpleoa.service.AnnualLeaveRuleService;
+import com.example.simpleoa.service.LeaveBalanceInitializationService;
 import com.example.simpleoa.service.UserService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -18,6 +20,9 @@ import jakarta.validation.Valid;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
+import java.time.Instant;
+import java.time.Duration;
+import java.util.ArrayList;
 
 /**
  * 年假规则管理控制器
@@ -35,6 +40,12 @@ public class AnnualLeaveRuleController {
 
     @Autowired
     private UserService userService;
+
+    @Autowired
+    private LeaveBalanceInitializationService balanceInitializationService;
+
+    @Autowired
+    private UserRepository userRepository;
 
     /**
      * 获取所有年假规则
@@ -294,14 +305,28 @@ public class AnnualLeaveRuleController {
                 return ResponseEntity.badRequest().build();
             }
 
-            // 这里需要调用假期余额初始化服务
-            // 暂时返回成功响应
+            Instant start = Instant.now();
+            List<User> users = userRepository.findByEnabledTrue();
+            List<String> errors = new ArrayList<>();
+            int successCount = 0;
+            for (User user : users) {
+                if (balanceInitializationService.recalculateUserAnnualLeaveBalance(user.getId(), year)) {
+                    successCount++;
+                } else {
+                    errors.add(String.format("用户 %s (ID %d) 年假重算失败",
+                            user.getUsername(), user.getId()));
+                }
+            }
+            Instant end = Instant.now();
             return ResponseEntity.ok(InitializationResult.builder()
                 .year(year)
-                .totalUsers(0)
-                .successCount(0)
-                .failureCount(0)
-                .errors(List.of("功能待实现"))
+                .totalUsers(users.size())
+                .successCount(successCount)
+                .failureCount(users.size() - successCount)
+                .errors(errors)
+                .startTime(start)
+                .endTime(end)
+                .processingTime(Duration.between(start, end))
                 .build());
         } catch (Exception e) {
             logger.error("重新计算年假失败，年份: {}", year, e);
@@ -341,6 +366,7 @@ public class AnnualLeaveRuleController {
      */
     private boolean hasAdminRole(User user) {
         return user.getRoles() != null && user.getRoles().stream()
-            .anyMatch(role -> "ROLE_ADMIN".equals(role.getName()) || "HR_MANAGER".equals(role.getName()));
+            .anyMatch(role -> "ROLE_ADMIN".equals(role.getName()) || "ADMIN".equals(role.getName()) ||
+                    "ROLE_HR_MANAGER".equals(role.getName()) || "HR_MANAGER".equals(role.getName()));
     }
 }

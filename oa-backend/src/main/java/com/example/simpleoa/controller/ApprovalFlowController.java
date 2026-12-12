@@ -2,6 +2,7 @@ package com.example.simpleoa.controller;
 
 import com.example.simpleoa.model.*;
 import com.example.simpleoa.service.ApprovalFlowService;
+import com.example.simpleoa.service.UserService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.http.ResponseEntity;
@@ -23,6 +24,9 @@ import java.util.Map;
 @RequestMapping("/api/approval")
 public class ApprovalFlowController {
     private final ApprovalFlowService approvalFlowService;
+
+    @Autowired
+    private UserService userService;
 
     @Autowired
     public ApprovalFlowController(ApprovalFlowService approvalFlowService) {
@@ -113,8 +117,15 @@ public class ApprovalFlowController {
 
         // 获取当前登录用户
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
-        if (authentication != null && authentication.getPrincipal() instanceof User) {
-            User currentUser = (User) authentication.getPrincipal();
+        User currentUser = null;
+        if (authentication != null && authentication.isAuthenticated()) {
+            if (authentication.getPrincipal() instanceof User) {
+                currentUser = (User) authentication.getPrincipal();
+            } else if (authentication.getName() != null) {
+                currentUser = userService.getUserByUsername(authentication.getName());
+            }
+        }
+        if (currentUser != null) {
             Long approverId = currentUser.getId();
 
             // 处理日期参数

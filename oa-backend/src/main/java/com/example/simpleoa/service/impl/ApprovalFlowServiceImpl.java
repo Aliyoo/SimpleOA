@@ -2,9 +2,12 @@ package com.example.simpleoa.service.impl;
 
 import com.example.simpleoa.model.*;
 import com.example.simpleoa.repository.ApprovalFlowRepository;
+import com.example.simpleoa.repository.LeaveBalanceRepository;
+import com.example.simpleoa.repository.LeaveRepository;
 import com.example.simpleoa.repository.ReimbursementRequestRepository;
 import com.example.simpleoa.repository.UserRepository;
 import com.example.simpleoa.service.ApprovalFlowService;
+import com.example.simpleoa.service.NotificationService;
 import com.example.simpleoa.service.WorkTimeService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -16,10 +19,15 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Date;
 import java.util.List;
+import java.util.Objects;
 
 @Service
 public class ApprovalFlowServiceImpl implements ApprovalFlowService {
@@ -27,6 +35,15 @@ public class ApprovalFlowServiceImpl implements ApprovalFlowService {
     private final ApprovalFlowRepository approvalFlowRepository;
     private final ReimbursementRequestRepository reimbursementRequestRepository;
     private final UserRepository userRepository;
+
+    @Autowired
+    private LeaveRepository leaveRepository;
+
+    @Autowired
+    private LeaveBalanceRepository leaveBalanceRepository;
+
+    @Autowired
+    private NotificationService notificationService;
     
     private ReimbursementServiceImpl reimbursementService;
 
@@ -63,12 +80,31 @@ public class ApprovalFlowServiceImpl implements ApprovalFlowService {
     @Override
     @Transactional
     public ApprovalFlow updateApprovalFlowStatus(Long flowId, String status, String comment) {
-        ApprovalFlow flow = approvalFlowRepository.findById(flowId)
+        ApprovalFlow flow = approvalFlowRepository.findByIdForUpdate(flowId)
                 .orElseThrow(() -> new IllegalArgumentException("Approval flow not found"));
         
         // 检查审批流程是否已经处理过
         if (!"PENDING".equals(flow.getStatus())) {
             throw new IllegalStateException("审批流程已经处理过，当前状态: " + flow.getStatus());
+        }
+
+        if ("LEAVE".equals(flow.getRequestType())) {
+            User currentUser = getCurrentUser();
+            if (currentUser == null || flow.getApprover() == null ||
+                    !Objects.equals(currentUser.getId(), flow.getApprover().getId())) {
+                throw new AccessDeniedException("只有当前审批人可以处理该请假申请");
+            }
+            if (!"APPROVED".equals(status) && !"REJECTED".equals(status)) {
+                throw new IllegalArgumentException("请假审批状态只允许 APPROVED 或 REJECTED");
+            }
+            if (flow.getLeaveRequest() == null || flow.getLeaveRequest().getId() == null) {
+                throw new IllegalStateException("请假审批流程缺少请假单关联");
+            }
+            List<ApprovalFlow> pendingFlows = approvalFlowRepository
+                    .findPendingByLeaveRequestIdForUpdate(flow.getLeaveRequest().getId());
+            if (pendingFlows.size() != 1 || !Objects.equals(pendingFlows.get(0).getId(), flow.getId())) {
+                throw new IllegalStateException("请假申请必须且只能有一个当前待处理审批节点");
+            }
         }
         
         flow.setStatus(status);
@@ -76,6 +112,10 @@ public class ApprovalFlowServiceImpl implements ApprovalFlowService {
         flow.setUpdateTime(new Date());
         if ("APPROVED".equals(status) || "REJECTED".equals(status)) {
             flow.setApprovalTime(new Date());
+        }
+
+        if ("LEAVE".equals(flow.getRequestType())) {
+            updateLeaveState(flow, status, comment);
         }
 
         // 如果是工时审批，同步更新工时记录的状态
@@ -181,6 +221,132 @@ public class ApprovalFlowServiceImpl implements ApprovalFlowService {
         }
 
         return approvalFlowRepository.save(flow);
+    }
+
+    private void updateLeaveState(ApprovalFlow flow, String status, String comment) {
+        if (flow.getLeaveRequest() == null || flow.getLeaveRequest().getId() == null) {
+            throw new IllegalStateException("请假审批流程缺少请假单关联");
+        }
+        LeaveRequest leave = leaveRepository.findByIdForUpdate(flow.getLeaveRequest().getId())
+                .orElseThrow(() -> new IllegalArgumentException("请假申请不存在"));
+        User currentUser = getCurrentUser();
+
+        if ("REJECTED".equals(status)) {
+            if (leave.getStatus() != LeaveStatus.PENDING_MANAGER_APPROVAL &&
+                    leave.getStatus() != LeaveStatus.PENDING_HR_APPROVAL) {
+                throw new IllegalStateException("请假申请当前状态不可拒绝: " + leave.getStatus());
+            }
+            leave.setStatus(LeaveStatus.REJECTED);
+            leave.setComment(comment);
+            leave.setApprover(currentUser);
+            leave.setApproveTime(java.time.LocalDateTime.now());
+            leaveRepository.save(leave);
+            if (notificationService != null) {
+                notificationService.sendLeaveRejectionNotification(leave);
+            }
+            return;
+        }
+
+        if (leave.getStatus() == LeaveStatus.PENDING_MANAGER_APPROVAL) {
+            User hrApprover = findActiveApprover(
+                    Arrays.asList("ROLE_HR_MANAGER", "HR_MANAGER", "ROLE_HR", "HR"),
+                    leave.getApplicant() == null ? null : leave.getApplicant().getId(), currentUser.getId());
+            if (hrApprover == null) {
+                throw new IllegalStateException("未配置可用的人事审批人，经理审批未能推进");
+            }
+            leave.setStatus(LeaveStatus.PENDING_HR_APPROVAL);
+            leave.setApprover(currentUser);
+            leave.setComment(comment);
+            leaveRepository.save(leave);
+            if (notificationService != null) {
+                notificationService.sendLeaveApprovalNotification(leave);
+            }
+
+            ApprovalFlow nextFlow = new ApprovalFlow();
+            nextFlow.setLeaveRequest(leave);
+            nextFlow.setApprover(hrApprover);
+            nextFlow.setRequestType("LEAVE");
+            nextFlow.setStatus("PENDING");
+            nextFlow.setCreateTime(new Date());
+            approvalFlowRepository.save(nextFlow);
+            return;
+        }
+
+        if (leave.getStatus() != LeaveStatus.PENDING_HR_APPROVAL) {
+            throw new IllegalStateException("请假申请当前状态不可批准: " + leave.getStatus());
+        }
+        userRepository.findByIdForUpdate(leave.getApplicant().getId())
+                .orElseThrow(() -> new IllegalStateException("请假申请人不存在"));
+        boolean overlapsApprovedLeave = leaveRepository.findOverlappingLeaves(
+                        leave.getStartDate(), leave.getEndDate(), LeaveStatus.APPROVED).stream()
+                .anyMatch(existing -> existing.getApplicant() != null &&
+                        Objects.equals(existing.getApplicant().getId(), leave.getApplicant().getId()) &&
+                        !Objects.equals(existing.getId(), leave.getId()));
+        if (overlapsApprovedLeave) {
+            throw new IllegalStateException("请假时间与该申请人已批准的请假记录重叠");
+        }
+        debitLeaveBalance(leave);
+        leave.setStatus(LeaveStatus.APPROVED);
+        leave.setComment(comment);
+        leave.setApprover(currentUser);
+        leave.setApproveTime(java.time.LocalDateTime.now());
+        leaveRepository.save(leave);
+        if (notificationService != null) {
+            notificationService.sendLeaveApprovalNotification(leave);
+        }
+    }
+
+    private void debitLeaveBalance(LeaveRequest leave) {
+        if (leave.getApplicant() == null || leave.getApplicant().getId() == null ||
+                leave.getLeaveType() == null || leave.getStartDate() == null || leave.getEndDate() == null) {
+            throw new IllegalStateException("请假单缺少余额扣减所需信息");
+        }
+        if (leave.getLeaveType() != LeaveType.ANNUAL_LEAVE &&
+                leave.getLeaveType() != LeaveType.SICK_LEAVE &&
+                leave.getLeaveType() != LeaveType.PERSONAL_LEAVE) {
+            return;
+        }
+        if (leave.getStartDate().toLocalDate().getYear() != leave.getEndDate().toLocalDate().getYear()) {
+            throw new IllegalStateException("跨年请假扣额规则尚未配置，无法完成审批");
+        }
+        double requestedDays = leave.getLeaveDays() == null ? 0 : leave.getLeaveDays();
+        if (requestedDays <= 0 || requestedDays != Math.rint(requestedDays)) {
+            throw new IllegalStateException("请假天数必须为正整数；半天/小时扣额规则尚未配置");
+        }
+        int year = leave.getStartDate().toLocalDate().getYear();
+        LeaveBalance balance = leaveBalanceRepository.findByUserIdAndYearAndLeaveTypeForUpdate(
+                leave.getApplicant().getId(), year, leave.getLeaveType())
+                .orElseThrow(() -> new IllegalStateException("未初始化该年度的对应请假余额"));
+        int remaining = balance.getRemainingDays() == null ? 0 : balance.getRemainingDays();
+        int requested = (int) requestedDays;
+        if (remaining < requested) {
+            throw new IllegalStateException("请假余额不足，当前剩余 " + remaining + " 天，申请 " + requested + " 天");
+        }
+        balance.setUsedDays((balance.getUsedDays() == null ? 0 : balance.getUsedDays()) + requested);
+        balance.calculateRemainingDays();
+        leaveBalanceRepository.save(balance);
+    }
+
+    private User findActiveApprover(List<String> roleNames, Long applicantId, Long excludeUserId) {
+        for (String roleName : roleNames) {
+            for (User candidate : userRepository.findByRoles_Name(roleName)) {
+                if (candidate == null || candidate.getId() == null || candidate.getEnabled() == null ||
+                        candidate.getEnabled() != 1 || candidate.getPersonnelStatus() == PersonnelStatus.RESIGNED ||
+                        Objects.equals(candidate.getId(), applicantId) ||
+                        Objects.equals(candidate.getId(), excludeUserId)) {
+                    continue;
+                }
+                return candidate;
+            }
+        }
+        return null;
+    }
+
+    private User getCurrentUser() {
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        if (authentication == null || !authentication.isAuthenticated()) return null;
+        if (authentication.getPrincipal() instanceof User) return (User) authentication.getPrincipal();
+        return userRepository.findByUsername(authentication.getName());
     }
 
     @Override
@@ -393,44 +559,28 @@ public class ApprovalFlowServiceImpl implements ApprovalFlowService {
         if (flowIds == null || flowIds.isEmpty()) {
             return 0;
         }
-
-        // 首先获取所有审批流程，以便我们可以获取关联的工时记录ID
-        List<ApprovalFlow> approvalFlows = approvalFlowRepository.findAllById(flowIds);
-        List<Long> workTimeRecordIds = new ArrayList<>();
-
-        // 收集所有工时记录ID
-        for (ApprovalFlow flow : approvalFlows) {
-            if ("WORKTIME".equals(flow.getRequestType()) && flow.getWorkTimeRecord() != null) {
-                workTimeRecordIds.add(flow.getWorkTimeRecord().getId());
-            }
+        if (!"APPROVED".equals(status) && !"REJECTED".equals(status)) {
+            throw new IllegalArgumentException("批量审批状态只允许 APPROVED 或 REJECTED");
         }
 
-        // 批量更新审批流程状态
-        int updatedCount = approvalFlowRepository.batchUpdateStatus(flowIds, status, new Date());
-
-        // 如果是工时审批，还需要更新相关的工时记录状态
-        if (updatedCount > 0 && workTimeService != null && !workTimeRecordIds.isEmpty()) {
-            try {
-                // 对每个工时记录进行处理
-                for (Long recordId : workTimeRecordIds) {
-                    if ("APPROVED".equals(status)) {
-                        // 使用专门的审批方法
-                        workTimeService.approveWorkTime(recordId);
-                        System.out.println("工时记录ID " + recordId + " 已被批准");
-                    } else if ("REJECTED".equals(status)) {
-                        // 使用专门的拒绝方法
-                        workTimeService.rejectWorkTime(recordId, comment != null ? comment : "批量拒绝");
-                        System.out.println("工时记录ID " + recordId + " 已被拒绝");
-                    }
+        // 复用单条审批的加锁、审批人校验和业务单状态联动；事务保证批量操作整体回滚。
+        int updatedCount = 0;
+        for (Long flowId : flowIds) {
+            if (flowId == null) {
+                throw new IllegalArgumentException("审批流程 ID 不能为空");
+            }
+            ApprovalFlow updatedFlow = updateApprovalFlowStatus(flowId, status, comment);
+            if ("WORKTIME".equals(updatedFlow.getRequestType()) && updatedFlow.getWorkTimeRecord() != null &&
+                    workTimeService != null && updatedFlow.getWorkTimeRecord().getId() != null) {
+                Long recordId = updatedFlow.getWorkTimeRecord().getId();
+                if ("APPROVED".equals(status)) {
+                    workTimeService.approveWorkTime(recordId);
+                } else {
+                    workTimeService.rejectWorkTime(recordId, comment != null ? comment : "批量拒绝");
                 }
-
-                System.out.println("成功更新 " + workTimeRecordIds.size() + " 条工时记录的状态");
-            } catch (Exception e) {
-                System.err.println("批量更新工时记录状态失败: " + e.getMessage());
-                e.printStackTrace();
             }
+            updatedCount++;
         }
-
         return updatedCount;
     }
     

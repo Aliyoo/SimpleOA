@@ -8,9 +8,12 @@ import com.example.simpleoa.service.ApprovalFlowService;
 import com.example.simpleoa.service.UserService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.security.test.context.support.WithMockUser;
@@ -31,8 +34,20 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @WebMvcTest(ApprovalFlowController.class)
-@Import(TestSecurityConfig.class)
+@Import({TestSecurityConfig.class, ApprovalFlowControllerTest.JwtFilterRegistrationConfig.class})
 public class ApprovalFlowControllerTest {
+
+    @TestConfiguration
+    static class JwtFilterRegistrationConfig {
+        @Bean
+        FilterRegistrationBean<JwtAuthenticationFilter> disableMockJwtFilterRegistration(
+                JwtAuthenticationFilter jwtAuthenticationFilter) {
+            FilterRegistrationBean<JwtAuthenticationFilter> registration =
+                    new FilterRegistrationBean<>(jwtAuthenticationFilter);
+            registration.setEnabled(false);
+            return registration;
+        }
+    }
 
     @Autowired
     private MockMvc mockMvc;
@@ -74,6 +89,7 @@ public class ApprovalFlowControllerTest {
         mockProject = new Project();
         mockProject.setId(1L);
         mockProject.setName("测试项目");
+        when(userService.getUserByUsername("approver")).thenReturn(mockUser);
     }
 
     @Test
@@ -101,7 +117,8 @@ public class ApprovalFlowControllerTest {
         List<ApprovalFlow> mockApprovals = Arrays.asList(approvalFlow);
 
         // 模拟服务返回
-        when(approvalFlowService.getApprovalFlowsByApprover(1L)).thenReturn(mockApprovals);
+        when(approvalFlowService.getApprovalFlowsByApproverWithFilters(1L, null, null, null, null, null))
+                .thenReturn(mockApprovals);
 
         // 执行测试并打印响应
         MvcResult result = mockMvc.perform(get("/api/approval/my-approvals")
@@ -151,8 +168,8 @@ public class ApprovalFlowControllerTest {
         List<ApprovalFlow> mockApprovals = Arrays.asList(approvalFlow);
 
         // 模拟服务返回
-        when(approvalFlowService.getApprovalFlowsByApproverAndTypeAndStatus(1L, "REIMBURSEMENT", "APPROVED"))
-                .thenReturn(mockApprovals);
+        when(approvalFlowService.getApprovalFlowsByApproverWithFilters(
+                1L, null, null, "REIMBURSEMENT", "APPROVED", null)).thenReturn(mockApprovals);
 
         // 执行测试
         mockMvc.perform(get("/api/approval/my-approvals")

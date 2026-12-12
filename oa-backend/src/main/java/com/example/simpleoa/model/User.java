@@ -12,7 +12,9 @@ import org.springframework.security.core.userdetails.UserDetails;
 
 import java.util.Collection;
 import java.util.Date;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 @Entity
@@ -91,11 +93,25 @@ public class User implements UserDetails {
     @Override
     @JsonIgnore
     public Collection<? extends GrantedAuthority> getAuthorities() {
-        return roles.stream()
-            .flatMap(role -> role.getPermissions().stream())
-            .map(permission -> new SimpleGrantedAuthority(permission.getName()))
-            .distinct() //确保权限不重复
-            .collect(Collectors.toList());
+        Set<GrantedAuthority> authorities = new HashSet<>();
+        if (roles == null) {
+            return authorities;
+        }
+        for (Role role : roles) {
+            if (role == null) continue;
+            String roleName = role.getName();
+            if (roleName != null) {
+                authorities.add(new SimpleGrantedAuthority(
+                    roleName.startsWith("ROLE_") ? roleName : "ROLE_" + roleName));
+            }
+            if (role.getPermissions() != null) {
+                role.getPermissions().stream()
+                    .filter(permission -> permission != null && permission.getName() != null)
+                    .map(permission -> new SimpleGrantedAuthority(permission.getName()))
+                    .forEach(authorities::add);
+            }
+        }
+        return authorities;
     }
 
     @Override

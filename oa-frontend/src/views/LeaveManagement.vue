@@ -72,7 +72,7 @@
             </template>
             <template #status="{ row }">
               <el-tag :type="getStatusTagType(row.status)">
-                {{ row.status }}
+                {{ formatLeaveStatus(row.status) }}
               </el-tag>
             </template>
           </BaseTable>
@@ -198,6 +198,7 @@
         </div>
       </el-tab-pane>
     </el-tabs>
+    <router-view />
     </div>
   </div>
 </template>
@@ -209,6 +210,7 @@ import api from '../utils/axios.js'
 import * as echarts from 'echarts'
 import { APP_CONFIG } from '../utils/config.js'
 import BaseTable from '@/components/BaseTable.vue'
+import { formatLeaveStatus, formatLeaveType, getLeaveStatusTagType } from '../utils/format.js'
 const activeTab = ref('apply')
 
 const leaveForm = reactive({
@@ -244,7 +246,7 @@ const applicationColumns = [
   { prop: 'endDate', label: '结束时间', width: 180 },
   { prop: 'reason', label: '原因' },
   { prop: 'status', label: '状态', width: 120, slot: 'status' },
-  { prop: 'applyDate', label: '申请时间', width: 180 }
+  { prop: 'createTime', label: '申请时间', width: 180 }
 ]
 
 const statisticsColumns = [
@@ -265,7 +267,8 @@ const leaveFormRules = {
 const fetchMyApplicationsList = async () => {
   try {
     const response = await api.get('/api/leave/my-applications')
-    myApplicationsList.value = response.data
+    const data = response.data?.content || response.data?.data || response.data
+    myApplicationsList.value = Array.isArray(data) ? data : []
   } catch (error) {
     ElMessage.error('获取我的申请列表失败: ' + error.message)
   }
@@ -365,37 +368,18 @@ const submitLeave =async () => {
 }
 
 const getStatusTagType = (status) => {
-  switch (status) {
-    case '已通过':
-      return 'success'
-    case '已拒绝':
-      return 'danger'
-    case '待审批':
-      return 'warning'
-    default:
-      return 'info'
-  }
+  return getLeaveStatusTagType(status)
 }
 
 // 将英文请假类型转换为中文显示
-const getLeaveTypeLabel = (value) => {
-  const type = leaveTypes.value.find((item) => item.value === value)
-  return type ? type.label : value
-}
+const getLeaveTypeLabel = (value) => formatLeaveType(value)
 
 // 获取请假余额
 const fetchLeaveBalances = async () => {
   try {
-    const response = await api.get('/api/leave/balance', {
-      params: { year: new Date().getFullYear() }
-    })
-    // 确保返回的数据是数组
-    if (Array.isArray(response.data)) {
-      leaveBalances.value = response.data
-    } else {
-      console.warn('请假余额数据格式错误，期望数组但收到:', response.data)
-      leaveBalances.value = []
-    }
+    const response = await api.get('/api/leave/balance/simple', { params: { year: new Date().getFullYear() } })
+    const data = response.data?.data || response.data
+    leaveBalances.value = Array.isArray(data) ? data : []
   } catch (error) {
     console.error('获取请假余额失败:', error)
     leaveBalances.value = [] // 失败时设为空数组

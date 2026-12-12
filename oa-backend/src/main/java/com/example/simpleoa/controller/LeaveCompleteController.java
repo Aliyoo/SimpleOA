@@ -4,6 +4,7 @@ import com.example.simpleoa.model.LeaveBalance;
 import com.example.simpleoa.model.LeaveRequest;
 import com.example.simpleoa.model.LeaveStatus;
 import com.example.simpleoa.model.LeaveType;
+import com.example.simpleoa.dto.LeaveRequestCreateDTO;
 import com.example.simpleoa.service.LeaveService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
@@ -15,6 +16,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
+import jakarta.validation.Valid;
 import java.time.Year;
 import java.util.HashMap;
 import java.util.List;
@@ -30,16 +32,80 @@ public class LeaveCompleteController {
 
     // 申请请假
     @PostMapping("/apply")
-    public ResponseEntity<?> applyLeave(@RequestBody LeaveRequest leaveRequest) {
+    public ResponseEntity<?> applyLeave(@Valid @RequestBody LeaveRequestCreateDTO request) {
         try {
+            LeaveRequest leaveRequest = new LeaveRequest();
+            leaveRequest.setLeaveType(request.getLeaveType());
+            leaveRequest.setStartDate(request.getStartDate());
+            leaveRequest.setEndDate(request.getEndDate());
+            leaveRequest.setReason(request.getReason());
             LeaveRequest created = leaveService.applyLeave(leaveRequest);
             return ResponseEntity.ok(created);
+        } catch (org.springframework.security.access.AccessDeniedException e) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("error", e.getMessage()));
+        } catch (IllegalStateException e) {
+            return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("error", e.getMessage()));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
         } catch (Exception e) {
-            e.printStackTrace(); // 临时添加错误日志
-            Map<String, String> error = new HashMap<>();
-            error.put("error", e.getMessage());
-            error.put("type", e.getClass().getSimpleName());
-            return ResponseEntity.badRequest().body(error);
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body(Map.of("error", "请假申请暂时无法处理"));
+        }
+    }
+
+    @PostMapping("/drafts")
+    public ResponseEntity<?> createLeaveDraft(@Valid @RequestBody LeaveRequestCreateDTO request) {
+        try {
+            LeaveRequest draft = new LeaveRequest();
+            draft.setLeaveType(request.getLeaveType());
+            draft.setStartDate(request.getStartDate());
+            draft.setEndDate(request.getEndDate());
+            draft.setReason(request.getReason());
+            return ResponseEntity.ok(leaveService.createLeaveDraft(draft));
+        } catch (org.springframework.security.access.AccessDeniedException e) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("error", e.getMessage()));
+        } catch (IllegalStateException e) {
+            return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("error", e.getMessage()));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+        } catch (Exception e) {
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body(Map.of("error", "请假草稿暂时无法保存"));
+        }
+    }
+
+    @PutMapping("/{id}")
+    public ResponseEntity<?> updateDraft(@PathVariable Long id, @Valid @RequestBody LeaveRequestCreateDTO request) {
+        try {
+            LeaveRequest draft = new LeaveRequest();
+            draft.setId(id);
+            draft.setLeaveType(request.getLeaveType());
+            draft.setStartDate(request.getStartDate());
+            draft.setEndDate(request.getEndDate());
+            draft.setReason(request.getReason());
+            return ResponseEntity.ok(leaveService.updateLeave(draft));
+        } catch (org.springframework.security.access.AccessDeniedException e) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("error", e.getMessage()));
+        } catch (IllegalStateException e) {
+            return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("error", e.getMessage()));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+        }
+    }
+
+    @PostMapping("/drafts/{id}/submit")
+    public ResponseEntity<?> submitLeaveDraft(@PathVariable Long id) {
+        try {
+            return ResponseEntity.ok(leaveService.submitLeaveDraft(id));
+        } catch (org.springframework.security.access.AccessDeniedException e) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("error", e.getMessage()));
+        } catch (IllegalStateException e) {
+            return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("error", e.getMessage()));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+        } catch (Exception e) {
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body(Map.of("error", "请假草稿暂时无法提交"));
         }
     }
 
@@ -59,7 +125,7 @@ public class LeaveCompleteController {
 
     // 获取待审批列表
     @GetMapping("/approval-list")
-    @PreAuthorize("hasAnyRole('MANAGER', 'HR', 'ADMIN')")
+    @PreAuthorize("hasAnyRole('MANAGER', 'HR_MANAGER', 'HR', 'ADMIN')")
     public ResponseEntity<List<LeaveRequest>> getApprovalList() {
         List<LeaveRequest> approvals = leaveService.getApprovalList();
         return ResponseEntity.ok(approvals);
@@ -67,12 +133,16 @@ public class LeaveCompleteController {
 
     // 审批通过
     @PostMapping("/approve/{id}")
-    @PreAuthorize("hasAnyRole('MANAGER', 'HR', 'ADMIN')")
-    public ResponseEntity<LeaveRequest> approveLeave(@PathVariable Long id,
+    @PreAuthorize("hasAnyRole('MANAGER', 'HR_MANAGER', 'HR', 'ADMIN')")
+    public ResponseEntity<?> approveLeave(@PathVariable Long id,
                                                     @RequestParam(required = false) String comment) {
         try {
             LeaveRequest approved = leaveService.approveLeave(id, comment);
             return ResponseEntity.ok(approved);
+        } catch (org.springframework.security.access.AccessDeniedException e) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("error", e.getMessage()));
+        } catch (IllegalStateException e) {
+            return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("error", e.getMessage()));
         } catch (Exception e) {
             return ResponseEntity.badRequest().body(null);
         }
@@ -80,12 +150,16 @@ public class LeaveCompleteController {
 
     // 驳回申请
     @PostMapping("/reject/{id}")
-    @PreAuthorize("hasAnyRole('MANAGER', 'HR', 'ADMIN')")
-    public ResponseEntity<LeaveRequest> rejectLeave(@PathVariable Long id,
+    @PreAuthorize("hasAnyRole('MANAGER', 'HR_MANAGER', 'HR', 'ADMIN')")
+    public ResponseEntity<?> rejectLeave(@PathVariable Long id,
                                                    @RequestParam String comment) {
         try {
             LeaveRequest rejected = leaveService.rejectLeave(id, comment);
             return ResponseEntity.ok(rejected);
+        } catch (org.springframework.security.access.AccessDeniedException e) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("error", e.getMessage()));
+        } catch (IllegalStateException e) {
+            return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("error", e.getMessage()));
         } catch (Exception e) {
             return ResponseEntity.badRequest().body(null);
         }
@@ -93,10 +167,14 @@ public class LeaveCompleteController {
 
     // 撤销申请
     @PostMapping("/cancel/{id}")
-    public ResponseEntity<LeaveRequest> cancelLeave(@PathVariable Long id) {
+    public ResponseEntity<?> cancelLeave(@PathVariable Long id) {
         try {
             LeaveRequest cancelled = leaveService.cancelLeave(id);
             return ResponseEntity.ok(cancelled);
+        } catch (org.springframework.security.access.AccessDeniedException e) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("error", e.getMessage()));
+        } catch (IllegalStateException e) {
+            return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("error", e.getMessage()));
         } catch (Exception e) {
             return ResponseEntity.badRequest().body(null);
         }
@@ -113,7 +191,7 @@ public class LeaveCompleteController {
 
     // 获取部门统计
     @GetMapping("/statistics/department")
-    @PreAuthorize("hasAnyRole('MANAGER', 'HR', 'ADMIN')")
+    @PreAuthorize("hasAnyRole('MANAGER', 'HR_MANAGER', 'HR', 'ADMIN')")
     public ResponseEntity<Map<String, Object>> getDepartmentStatistics() {
         Map<String, Object> statistics = leaveService.getDepartmentStatistics();
         return ResponseEntity.ok(statistics);
@@ -187,6 +265,8 @@ public class LeaveCompleteController {
             headers.setContentDispositionFormData("attachment", "leave_records.xlsx");
 
             return new ResponseEntity<>(excelData, headers, HttpStatus.OK);
+        } catch (org.springframework.security.access.AccessDeniedException e) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(null);
         } catch (Exception e) {
             return ResponseEntity.badRequest().body(null);
         }

@@ -24,6 +24,22 @@ class UserTest {
     }
 
     @Test
+    void getAuthorities_namedRoleAndPermission_shouldExposeBoth() {
+        User user = new User();
+        Role role = new Role();
+        role.setName("MANAGER");
+        Permission permission = new Permission();
+        permission.setName("LEAVE_APPROVE");
+        role.setPermissions(Collections.singleton(permission));
+        user.setRoles(Collections.singletonList(role));
+
+        Collection<? extends GrantedAuthority> authorities = user.getAuthorities();
+        assertEquals(2, authorities.size());
+        assertTrue(authorities.contains(new SimpleGrantedAuthority("ROLE_MANAGER")));
+        assertTrue(authorities.contains(new SimpleGrantedAuthority("LEAVE_APPROVE")));
+    }
+
+    @Test
     void getAuthorities_oneRoleOnePermission_shouldReturnOneAuthority() {
         User user = new User();
         Role role = new Role();

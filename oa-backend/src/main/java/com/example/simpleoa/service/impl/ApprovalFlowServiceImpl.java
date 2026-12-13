@@ -106,6 +106,10 @@ public class ApprovalFlowServiceImpl implements ApprovalFlowService {
                 throw new IllegalStateException("请假申请必须且只能有一个当前待处理审批节点");
             }
         }
+
+        if ("REIMBURSEMENT".equals(flow.getRequestType())) {
+            validateReimbursementApproverAndState(flow, status);
+        }
         
         flow.setStatus(status);
         flow.setComment(comment);
@@ -189,15 +193,16 @@ public class ApprovalFlowServiceImpl implements ApprovalFlowService {
 
                     } else if (currentRequest.getStatus() == ReimbursementStatus.PENDING_FINANCE_REVIEW) {
                         // 财务审查通过，处理预算扣除并设置最终状态
-                        if (reimbursementService != null) {
-                            try {
-                                reimbursementService.processApprovedReimbursement(reimbursementRequest.getId());
-                                System.out.println("报销申请ID " + reimbursementRequest.getId() +
-                                    " 财务审查通过，预算已扣除");
-                            } catch (Exception e) {
-                                System.err.println("处理报销预算扣除失败: " + e.getMessage());
-                                throw new RuntimeException("预算扣除失败，审批回滚", e);
-                            }
+                        if (reimbursementService == null) {
+                            throw new IllegalStateException("报销财务处理服务未初始化，无法完成审批");
+                        }
+                        try {
+                            reimbursementService.processApprovedReimbursement(reimbursementRequest.getId());
+                            System.out.println("报销申请ID " + reimbursementRequest.getId() +
+                                " 财务审查通过，预算已扣除");
+                        } catch (Exception e) {
+                            System.err.println("处理报销预算扣除失败: " + e.getMessage());
+                            throw new RuntimeException("预算扣除失败，审批回滚", e);
                         }
                     }
                 }
@@ -221,6 +226,31 @@ public class ApprovalFlowServiceImpl implements ApprovalFlowService {
         }
 
         return approvalFlowRepository.save(flow);
+    }
+
+    private void validateReimbursementApproverAndState(ApprovalFlow flow, String status) {
+        User currentUser = getCurrentUser();
+        if (currentUser == null || flow.getApprover() == null ||
+                !Objects.equals(currentUser.getId(), flow.getApprover().getId())) {
+            throw new AccessDeniedException("只有当前分配的审批人可以处理该报销申请");
+        }
+        if (flow.getReimbursementRequest() == null || flow.getReimbursementRequest().getId() == null) {
+            throw new IllegalStateException("报销审批流程缺少报销单关联");
+        }
+        ReimbursementRequest request = reimbursementRequestRepository.findById(
+                        flow.getReimbursementRequest().getId())
+                .orElseThrow(() -> new IllegalStateException("报销申请不存在"));
+        ReimbursementStatus requestStatus = request.getStatus();
+        if (requestStatus != ReimbursementStatus.PENDING_MANAGER_APPROVAL &&
+                requestStatus != ReimbursementStatus.PENDING_LEADER_APPROVAL &&
+                requestStatus != ReimbursementStatus.PENDING_FINANCE_REVIEW) {
+            throw new IllegalStateException("报销申请当前状态不允许审批: " + requestStatus);
+        }
+        if ("APPROVED".equals(status) &&
+                requestStatus == ReimbursementStatus.PENDING_FINANCE_REVIEW &&
+                reimbursementService == null) {
+            throw new IllegalStateException("报销财务处理服务未初始化，无法完成审批");
+        }
     }
 
     private void updateLeaveState(ApprovalFlow flow, String status, String comment) {

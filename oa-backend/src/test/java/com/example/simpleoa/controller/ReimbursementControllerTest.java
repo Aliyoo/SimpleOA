@@ -1,8 +1,10 @@
 package com.example.simpleoa.controller;
 
 import com.example.simpleoa.model.ReimbursementRequest;
+import com.example.simpleoa.model.ReimbursementRequestDTO;
 import com.example.simpleoa.model.User;
 import com.example.simpleoa.service.ReimbursementService;
+import com.example.simpleoa.service.UserService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.InjectMocks;
@@ -15,7 +17,9 @@ import org.springframework.security.core.context.SecurityContextHolder;
 
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class ReimbursementControllerTest {
@@ -25,6 +29,9 @@ class ReimbursementControllerTest {
 
     @Mock
     private ReimbursementService reimbursementService;
+
+    @Mock
+    private UserService userService;
 
     @BeforeEach
     void setUp() {
@@ -49,5 +56,20 @@ class ReimbursementControllerTest {
 
         // Assert
         assertNotNull(response);
+    }
+
+    @Test
+    void createReimbursementUsesAuthenticatedUserId() {
+        User authenticatedUser = new User();
+        authenticatedUser.setId(42L);
+        ReimbursementRequestDTO dto = new ReimbursementRequestDTO();
+        dto.setTitle("差旅报销");
+        when(reimbursementService.validateReimbursementBudget(dto)).thenReturn(true);
+        when(reimbursementService.createReimbursement(dto, 42L)).thenReturn(new ReimbursementRequest());
+
+        ResponseEntity<?> response = reimbursementController.createReimbursement(dto, authenticatedUser);
+
+        assertNotNull(response);
+        verify(reimbursementService).createReimbursement(eq(dto), eq(42L));
     }
 }

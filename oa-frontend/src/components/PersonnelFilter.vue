@@ -171,6 +171,7 @@ import { ref, computed, watch, onMounted } from 'vue'
 import { Search, Refresh, Download } from '@element-plus/icons-vue'
 import api from '../utils/axios.js'
 import { ElMessage } from 'element-plus'
+import { formatRoleLabel, toRoleOption } from '../utils/displayNames'
 
 // ==================== Props ====================
 const props = defineProps({
@@ -380,9 +381,11 @@ const activeFilters = computed(() => {
   }
   
   if (filterForm.value.roleName) {
+    const roleLabel = roleOptions.value.find((role) => role.value === filterForm.value.roleName)?.label ||
+      formatRoleLabel(filterForm.value.roleName)
     filters.push({
       key: 'roleName',
-      label: `角色: ${filterForm.value.roleName}`
+      label: `角色: ${roleLabel}`
     })
   }
   
@@ -449,10 +452,7 @@ async function fetchDepartmentOptions() {
 async function fetchRoleOptions() {
   try {
     const response = await api.get('/api/roles')
-    roleOptions.value = response.data.map(role => ({
-      label: role.name,
-      value: role.name
-    }))
+    roleOptions.value = response.data.map(toRoleOption)
   } catch (error) {
     console.error('获取角色列表失败:', error)
     ElMessage.error('获取角色列表失败: ' + error.message)

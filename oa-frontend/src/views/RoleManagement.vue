@@ -10,6 +10,13 @@
 
     <div class="oa-table-card">
       <BaseTable :data="roleList" :columns="columns" :show-pagination="false">
+        <template #roleName="{ row }">
+          <div class="display-label" :title="row.name">
+            <span>{{ getRoleDisplayName(row) }}</span>
+            <small v-if="isRoleMappingPending(row)">映射待确认</small>
+            <small v-else-if="getRoleDisplayName(row) !== row.name">{{ row.name }}</small>
+          </div>
+        </template>
         <template #action="{ row }">
           <el-button size="small" @click="handleEdit(row)">编辑</el-button>
           <el-button size="small" type="danger" @click="handleDelete(row)">删除</el-button>
@@ -28,13 +35,20 @@
         <el-form-item label="权限配置" prop="permissions">
           <el-tree
             ref="roleTreeRef"
-            :data="permissionTree"
+            :data="displayPermissionTree"
             show-checkbox
             node-key="id"
             :props="defaultProps"
             :default-checked-keys="roleForm.permissions"
             @check="handleCheckChange"
-          />
+          >
+            <template #default="{ data }">
+              <span class="permission-tree-label" :title="data.identifier || data.displayName">
+                <span>{{ data.displayName }}</span>
+                <small v-if="data.identifier">{{ data.identifier }}</small>
+              </span>
+            </template>
+          </el-tree>
         </el-form-item>
       </el-form>
       <template #footer>
@@ -47,10 +61,17 @@
 </template>
 
 <script setup>
-import { ref, onMounted, nextTick } from 'vue'
+import { ref, computed, onMounted, nextTick } from 'vue'
 import api from '../utils/axios.js'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import BaseTable from '@/components/BaseTable.vue'
+import {
+  getPermissionDisplayName,
+  getPermissionIdentifier,
+  getResourceDisplayName,
+  getRoleDisplayName,
+  isRoleMappingPending
+} from '@/utils/displayNames'
 
 const roleList = ref([])
 const permissionTree = ref([])
@@ -69,7 +90,7 @@ const roleForm = ref({
 })
 
 const columns = [
-  { prop: 'name', label: '角色名称', width: 180 },
+  { prop: 'name', label: '角色名称', width: 220, slot: 'roleName' },
   { prop: 'description', label: '描述' },
   { prop: 'action', label: '操作', width: 200, slot: 'action' }
 ]
@@ -88,8 +109,35 @@ const rules = {
 
 const defaultProps = {
   children: 'children',
-  label: 'name'
+  label: 'displayName'
 }
+
+const displayPermissionTree = computed(() =>
+  permissionTree.value.map((resourceNode) => {
+    const resourceCode = String(resourceNode.id || '').startsWith('resource_')
+      ? String(resourceNode.id).slice('resource_'.length)
+      : resourceNode.name
+    const mappedResourceName = getResourceDisplayName(resourceCode)
+    const displayName = mappedResourceName || resourceNode.name || resourceCode
+    return {
+      ...resourceNode,
+      displayName,
+      identifier: displayName !== resourceCode ? resourceCode : '',
+      children: (resourceNode.children || []).map((permissionNode) => {
+        const permissionDisplayName = getPermissionDisplayName(
+          { description: permissionNode.name, permissionCode: permissionNode.permissionCode },
+          resourceCode
+        )
+        const identifier = getPermissionIdentifier(permissionNode)
+        return {
+          ...permissionNode,
+          displayName: permissionDisplayName,
+          identifier: identifier && identifier !== permissionDisplayName ? identifier : ''
+        }
+      })
+    }
+  })
+)
 
 const fetchRoles = async () => {
   try {
@@ -197,5 +245,18 @@ onMounted(() => {
 <style scoped>
 .role-management-container {
   padding: 0;
+}
+
+.display-label,
+.permission-tree-label {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.4;
+}
+
+.display-label small,
+.permission-tree-label small {
+  color: #909399;
+  font-size: 11px;
 }
 </style>

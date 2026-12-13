@@ -115,6 +115,7 @@ import api from '@/utils/axios'
 import { ElMessage } from 'element-plus'
 import { useUserStore } from '@/stores/user'
 import { Loading } from '@element-plus/icons-vue'
+import { formatRoleLabel } from '@/utils/displayNames'
 
 const userStore = useUserStore()
 const projectList = ref([])
@@ -183,7 +184,7 @@ const fetchData = async () => {
     hrReport.value = hrRes.data
     expenseReport.value = expenseRes.data
   } catch (err) {
-    ElMessage.error(err.response?.data?.message || '报表拉取失败！你可能没有相关查询权限（需ROLE_ADMIN、ROLE_FINANCE或ROLE_MANAGER）。')
+    ElMessage.error(err.response?.data?.message || `报表拉取失败！你可能没有相关查询权限（需${formatRoleLabel('ROLE_ADMIN')}、${formatRoleLabel('ROLE_FINANCE')}或${formatRoleLabel('ROLE_MANAGER')}）。`)
   } finally {
     loading.value = false
   }

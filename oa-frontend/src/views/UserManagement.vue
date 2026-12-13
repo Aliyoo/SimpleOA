@@ -69,7 +69,9 @@
       </template>
       <template #roles="{ row }">
         <template v-if="row.roles && row.roles.length > 0">
-          <el-tag v-for="role in row.roles" :key="role.id" style="margin-right: 5px">{{ role.name }}</el-tag>
+          <el-tag v-for="role in row.roles" :key="role.id" :title="role.name" style="margin-right: 5px">
+            {{ formatRoleLabel(role) }}
+          </el-tag>
         </template>
         <span v-else style="color: #909399">暂无角色</span>
       </template>
@@ -122,7 +124,7 @@
         </el-form-item>
         <el-form-item label="角色分配" prop="roles">
           <el-select v-model="roleForm.roles" multiple placeholder="请选择角色" style="width: 100%">
-            <el-option v-for="role in roleList" :key="role.id" :label="role.name" :value="role.id" />
+            <el-option v-for="role in roleList" :key="role.id" :label="formatRoleLabel(role)" :value="role.id" />
           </el-select>
         </el-form-item>
       </el-form>
@@ -266,6 +268,7 @@ import { Calendar, ArrowRight } from '@element-plus/icons-vue'
 import PersonnelFilter from '../components/PersonnelFilter.vue'
 import BaseTable from '@/components/BaseTable.vue'
 import { buildUserPayload } from '@/utils/userPayload'
+import { formatRoleLabel } from '@/utils/displayNames'
 
 const userList = ref([])
 const filteredUserList = ref([])

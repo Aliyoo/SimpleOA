@@ -15,9 +15,17 @@
 
         <div class="oa-table-card">
           <BaseTable :data="filteredPermissions" :columns="columns" :show-pagination="false">
+            <template #permissionName="{ row }">
+              <div class="permission-display-name" :title="getPermissionIdentifier(row)">
+                <span>{{ getPermissionDisplayName(row) }}</span>
+                <small v-if="getPermissionIdentifier(row) !== getPermissionDisplayName(row)">
+                  {{ getPermissionIdentifier(row) }}
+                </small>
+              </div>
+            </template>
             <template #permissionType="{ row }">
               <el-tag :type="getPermissionTypeTag(row.permissionType)">
-                {{ row.permissionType === 'FUNCTIONAL' ? '功能权限' : '数据权限' }}
+                {{ getPermissionTypeLabel(row.permissionType) }}
               </el-tag>
             </template>
             <template #status="{ row }">
@@ -99,8 +107,12 @@
     <!-- 权限配置对话框 -->
     <el-dialog v-model="permissionConfigDialogVisible" title="权限配置" width="60%">
       <div v-if="selectedPermission">
-        <h3>{{ selectedPermission.name }}</h3>
-        <p>{{ selectedPermission.description }}</p>
+        <h3>{{ getPermissionDisplayName(selectedPermission) }}</h3>
+        <p class="permission-code">{{ getPermissionIdentifier(selectedPermission) }}</p>
+        <p class="permission-meta">
+          资源：{{ getResourceDisplayName(selectedPermission.resource) }}
+          · 操作：{{ getActionDisplayName(selectedPermission.action) }}
+        </p>
 
         <el-tabs v-model="configActiveTab">
           <el-tab-pane
@@ -156,6 +168,12 @@ import { ref, reactive, computed, onMounted, watch, nextTick } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import api from '../utils/axios.js'
 import BaseTable from '@/components/BaseTable.vue'
+import {
+  getActionDisplayName,
+  getPermissionDisplayName,
+  getPermissionIdentifier,
+  getResourceDisplayName
+} from '@/utils/displayNames'
 
 // --- Refs and Reactive Variables ---
 
@@ -191,12 +209,13 @@ const dataPermissionForm = reactive({ permissions: {} })
 const savingFunctionPermission = ref(false)
 const savingDataPermission = ref(false)
 
+const getPermissionTypeLabel = (type) => ({ FUNCTIONAL: '功能权限', DATA: '数据权限' })[type] || type
+
 const columns = [
-  { prop: 'name', label: '权限名称' },
-  { prop: 'description', label: '权限描述' },
+  { prop: 'name', label: '权限名称', slot: 'permissionName' },
   { prop: 'permissionType', label: '权限类型', slot: 'permissionType' },
-  { prop: 'resource', label: '资源' },
-  { prop: 'action', label: '操作类型' },
+  { prop: 'resource', label: '资源', formatter: (_row, _column, value) => getResourceDisplayName(value) },
+  { prop: 'action', label: '操作类型', formatter: (_row, _column, value) => getActionDisplayName(value) },
   { prop: 'isActive', label: '状态', slot: 'status' },
   { prop: 'action', label: '操作', width: 200, slot: 'action' }
 ]
@@ -207,10 +226,10 @@ const filteredPermissions = computed(() => {
   if (!permissionSearch.value) {
     return permissions.value
   }
-  return permissions.value.filter(
-    (p) =>
-      p.name.toLowerCase().includes(permissionSearch.value.toLowerCase()) ||
-      p.description.toLowerCase().includes(permissionSearch.value.toLowerCase())
+  const query = permissionSearch.value.toLowerCase()
+  return permissions.value.filter((permission) =>
+    [permission.name, permission.description, permission.resource, permission.action]
+      .some((value) => String(value || '').toLowerCase().includes(query))
   )
 })
 
@@ -366,6 +385,20 @@ onMounted(() => {
 h3 {
   margin-top: 0;
   margin-bottom: 15px;
+}
+.permission-display-name {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.4;
+}
+.permission-display-name small,
+.permission-code {
+  color: #909399;
+  font-size: 11px;
+}
+.permission-meta {
+  color: #606266;
+  font-size: 13px;
 }
 .no-role-selected {
   display: flex;

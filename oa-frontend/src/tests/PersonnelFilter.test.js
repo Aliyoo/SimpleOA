@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { mount } from '@vue/test-utils'
+import { flushPromises, mount } from '@vue/test-utils'
 import PersonnelFilter from '../components/PersonnelFilter.vue'
 import { ElForm, ElFormItem, ElSelect, ElOption, ElButton, ElDatePicker, ElInput, ElSwitch } from 'element-plus'
 
@@ -8,9 +8,9 @@ vi.mock('../utils/axios.js', () => ({
   default: {
     get: vi.fn(() => Promise.resolve({
       data: [
-        { id: 1, name: '管理员' },
-        { id: 2, name: '普通用户' },
-        { id: 3, name: '项目经理' }
+        { id: 1, name: 'ROLE_ADMIN' },
+        { id: 2, name: 'ROLE_MANAGER' },
+        { id: 3, name: 'HR_MANAGER', description: '人事管理' }
       ]
     }))
   }
@@ -48,6 +48,22 @@ describe('PersonnelFilter', () => {
 
   it('应该显示筛选表单', () => {
     expect(wrapper.find('.filter-form').exists()).toBe(true)
+  })
+
+  it('角色筛选标签显示中文并保留原始 role.name 作为筛选值', async () => {
+    await flushPromises()
+
+    expect(wrapper.vm.roleOptions).toEqual([
+      { label: '系统管理员（ROLE_ADMIN）', value: 'ROLE_ADMIN' },
+      { label: '部门经理（ROLE_MANAGER）', value: 'ROLE_MANAGER' },
+      { label: 'HR_MANAGER（映射待确认）', value: 'HR_MANAGER' }
+    ])
+
+    wrapper.vm.filterForm.roleName = 'ROLE_MANAGER'
+    await wrapper.vm.$nextTick()
+    expect(wrapper.vm.getFilterParams().roleName).toBe('ROLE_MANAGER')
+    expect(wrapper.vm.activeFilters.find((filter) => filter.key === 'roleName').label)
+      .toBe('角色: 部门经理（ROLE_MANAGER）')
   })
 
   it('应该支持应用预设筛选条件', async () => {

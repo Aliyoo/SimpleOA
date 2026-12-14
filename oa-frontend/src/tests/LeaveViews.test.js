@@ -130,6 +130,17 @@ describe('Leave views integration contracts', () => {
 
   it('LeaveForm 支持创建提交、保存草稿与编辑更新流程', async () => {
     const successSpy = vi.spyOn(ElMessage, 'success').mockImplementation(() => {})
+    const errorSpy = vi.spyOn(ElMessage, 'error').mockImplementation(() => {})
+
+    // Element Plus 校验失败会以校验字段对象 reject，不应触发 ElMessage.error
+    const invalidFormWrapper = mount(LeaveForm, {
+      global: { stubs: baseStubs(() => Promise.reject({ leaveType: [{ message: '请选择请假类型' }] })) }
+    })
+    await invalidFormWrapper.vm.submit()
+    await invalidFormWrapper.vm.saveDraft()
+    expect(api.post).not.toHaveBeenCalled()
+    expect(errorSpy).not.toHaveBeenCalled()
+    invalidFormWrapper.unmount()
 
     // 创建与保存草稿模式
     const createWrapper = mount(LeaveForm, {
@@ -196,6 +207,7 @@ describe('Leave views integration contracts', () => {
     })
 
     successSpy.mockRestore()
+    errorSpy.mockRestore()
     editWrapper.unmount()
   })
 

@@ -27,9 +27,40 @@ const isEdit = computed(() => Boolean(route.params.id))
 const form = reactive({ leaveType: '', startDate: '', endDate: '', reason: '' })
 const leaveTypes = [{ value: 'ANNUAL_LEAVE', label: '年假' }, { value: 'SICK_LEAVE', label: '病假' }, { value: 'PERSONAL_LEAVE', label: '事假' }, { value: 'MARRIAGE_LEAVE', label: '婚假' }, { value: 'MATERNITY_LEAVE', label: '产假' }, { value: 'PATERNITY_LEAVE', label: '陪产假' }, { value: 'BEREAVEMENT_LEAVE', label: '丧假' }, { value: 'OTHER', label: '其他' }]
 const rules = { leaveType: [{ required: true, message: '请选择请假类型', trigger: 'change' }], startDate: [{ required: true, message: '请选择开始时间', trigger: 'change' }], endDate: [{ required: true, message: '请选择结束时间', trigger: 'change' }], reason: [{ required: true, message: '请输入请假原因', trigger: 'blur' }] }
-const saveDraft = async () => { try { await formRef.value.validate(); await api.post('/api/leave/drafts', { ...form }); ElMessage.success('草稿已保存'); router.push({ name: 'LeaveManagement' }) } catch (error) { if (error !== false) ElMessage.error('保存失败：' + (error.response?.data?.error || error.response?.data?.message || error.message)) } }
+const saveDraft = async () => {
+  try {
+    await formRef.value?.validate()
+  } catch {
+    return
+  }
+  try {
+    await api.post('/api/leave/drafts', { ...form })
+    ElMessage.success('草稿已保存')
+    router.push({ name: 'LeaveManagement' })
+  } catch (error) {
+    ElMessage.error('保存失败：' + (error.response?.data?.error || error.response?.data?.message || error.message))
+  }
+}
 const load = async () => { if (!isEdit.value) return; const response = await api.get('/api/leave/my-applications'); const list = response.data?.content || response.data?.data || response.data; const item = Array.isArray(list) ? list.find((row) => String(row.id) === String(route.params.id)) : null; if (!item) { ElMessage.error('未找到请假申请'); return } Object.assign(form, { leaveType: item.leaveType || '', startDate: item.startDate || '', endDate: item.endDate || '', reason: item.reason || '' }) }
-const submit = async () => { try { await formRef.value.validate(); if (isEdit.value) { await api.put(`/api/leave/${route.params.id}`, { ...form }); ElMessage.success('草稿保存成功') } else { await api.post('/api/leave/apply', { ...form }); ElMessage.success('请假申请提交成功') } router.push({ name: 'LeaveManagement' }) } catch (error) { if (error !== false) ElMessage.error('保存失败：' + (error.response?.data?.error || error.response?.data?.message || error.message)) } }
+const submit = async () => {
+  try {
+    await formRef.value?.validate()
+  } catch {
+    return
+  }
+  try {
+    if (isEdit.value) {
+      await api.put(`/api/leave/${route.params.id}`, { ...form })
+      ElMessage.success('草稿保存成功')
+    } else {
+      await api.post('/api/leave/apply', { ...form })
+      ElMessage.success('请假申请提交成功')
+    }
+    router.push({ name: 'LeaveManagement' })
+  } catch (error) {
+    ElMessage.error('保存失败：' + (error.response?.data?.error || error.response?.data?.message || error.message))
+  }
+}
 onMounted(load)
 </script>
 <style scoped>.leave-form { padding: 0; }.el-form { max-width: 700px; margin-top: 20px; }</style>

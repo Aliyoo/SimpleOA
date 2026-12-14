@@ -1,7 +1,7 @@
 <template>
   <div class="leave-management-container oa-page-container">
     <div class="oa-page-content">
-    <el-tabs v-model="activeTab">
+    <el-tabs v-if="!isChildRoute" v-model="activeTab">
       <el-tab-pane label="请假申请" name="apply">
         <div class="tab-content" v-if="activeTab === 'apply'">
           <div class="form-section oa-section-card">
@@ -198,19 +198,22 @@
         </div>
       </el-tab-pane>
     </el-tabs>
-    <router-view />
+    <router-view v-else />
     </div>
   </div>
 </template>
 
 <script setup>
-import { ref, reactive, onMounted, watch, nextTick, onUnmounted } from 'vue'
+import { ref, reactive, computed, onMounted, watch, nextTick, onUnmounted } from 'vue'
+import { useRoute } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import api from '../utils/axios.js'
 import * as echarts from 'echarts'
 import { APP_CONFIG } from '../utils/config.js'
 import BaseTable from '@/components/BaseTable.vue'
 import { formatLeaveStatus, formatLeaveType, getLeaveStatusTagType } from '../utils/format.js'
+const route = useRoute()
+const isChildRoute = computed(() => Boolean(route?.name && route.name !== 'LeaveManagement'))
 const activeTab = ref('apply')
 
 const leaveForm = reactive({
@@ -340,15 +343,16 @@ const renderChart = () => {
   chartInstance.setOption(option)
 }
 
-const submitLeave =async () => {
+const submitLeave = async () => {
   if (!leaveFormRef.value) return
 
   try {
     await leaveFormRef.value.validate()
+  } catch {
+    return
+  }
 
-    // 调试：打印发送的数据
-    console.log('发送的请假申请数据:', leaveForm)
-
+  try {
     await api.post('/api/leave/apply', leaveForm)
     ElMessage.success('请假申请提交成功')
     // 重置表单
@@ -362,7 +366,7 @@ const submitLeave =async () => {
   } catch (error) {
     console.error('请假申请错误:', error)
     console.error('响应数据:', error.response?.data)
-    const errorMsg = error.response?.data?.error || error.message
+    const errorMsg = error.response?.data?.error || error.response?.data?.message || error.message
     ElMessage.error('提交失败: ' + errorMsg)
   }
 }
@@ -434,12 +438,23 @@ const handleResize = () => {
   }
 }
 
-// 监听 tab 切换，当切换到统计 tab 时重新渲染图表
+// 监听 tab 切换，当切换到对应 tab 时刷新数据或重新渲染图表
 watch(activeTab, (newVal) => {
   if (newVal === 'statistics') {
     nextTick(() => {
       renderChart()
     })
+  } else if (newVal === 'myApplications') {
+    fetchMyApplicationsList()
+  } else if (newVal === 'balance') {
+    fetchLeaveBalances()
+  }
+})
+
+watch(isChildRoute, (inChild, wasInChild) => {
+  if (wasInChild && !inChild) {
+    fetchMyApplicationsList()
+    fetchLeaveBalances()
   }
 })
 </script>

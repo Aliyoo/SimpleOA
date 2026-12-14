@@ -51,7 +51,7 @@ public class AnnualLeaveRuleController {
      * 获取所有年假规则
      */
     @GetMapping
-    @PreAuthorize("hasAnyRole('ADMIN', 'HR_MANAGER')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'HR_MANAGER', 'HR')")
     public ResponseEntity<List<AnnualLeaveRule>> getAllRules() {
         try {
             List<AnnualLeaveRule> rules = annualLeaveRuleService.getAllRules();
@@ -66,7 +66,7 @@ public class AnnualLeaveRuleController {
      * 获取所有启用的年假规则
      */
     @GetMapping("/active")
-    @PreAuthorize("hasAnyRole('ADMIN', 'HR_MANAGER', 'EMPLOYEE')")
+    @PreAuthorize("isAuthenticated()")
     public ResponseEntity<List<AnnualLeaveRule>> getActiveRules() {
         try {
             List<AnnualLeaveRule> rules = annualLeaveRuleService.getActiveRules();
@@ -81,7 +81,7 @@ public class AnnualLeaveRuleController {
      * 根据ID获取年假规则
      */
     @GetMapping("/{id}")
-    @PreAuthorize("hasAnyRole('ADMIN', 'HR_MANAGER')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'HR_MANAGER', 'HR')")
     public ResponseEntity<AnnualLeaveRule> getRuleById(@PathVariable Long id) {
         try {
             Optional<AnnualLeaveRule> ruleOpt = annualLeaveRuleService.getRuleById(id);
@@ -97,7 +97,7 @@ public class AnnualLeaveRuleController {
      * 创建年假规则
      */
     @PostMapping
-    @PreAuthorize("hasAnyRole('ADMIN', 'HR_MANAGER')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'HR_MANAGER', 'HR')")
     public ResponseEntity<AnnualLeaveRule> createRule(@Valid @RequestBody AnnualLeaveRule rule,
                                                     Authentication authentication) {
         try {
@@ -121,7 +121,7 @@ public class AnnualLeaveRuleController {
      * 更新年假规则
      */
     @PutMapping("/{id}")
-    @PreAuthorize("hasAnyRole('ADMIN', 'HR_MANAGER')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'HR_MANAGER', 'HR')")
     public ResponseEntity<AnnualLeaveRule> updateRule(@PathVariable Long id,
                                                     @Valid @RequestBody AnnualLeaveRule rule,
                                                     Authentication authentication) {
@@ -162,7 +162,7 @@ public class AnnualLeaveRuleController {
      * 启用/禁用年假规则
      */
     @PutMapping("/{id}/status")
-    @PreAuthorize("hasAnyRole('ADMIN', 'HR_MANAGER')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'HR_MANAGER', 'HR')")
     public ResponseEntity<AnnualLeaveRule> toggleRuleStatus(@PathVariable Long id,
                                                          @RequestParam boolean enabled,
                                                          Authentication authentication) {
@@ -184,7 +184,7 @@ public class AnnualLeaveRuleController {
      * 计算用户指定年份的年假
      */
     @GetMapping("/calculate")
-    @PreAuthorize("hasAnyRole('ADMIN', 'HR_MANAGER', 'EMPLOYEE')")
+    @PreAuthorize("isAuthenticated()")
     public ResponseEntity<AnnualLeaveCalculation> calculateAnnualLeave(
             @RequestParam Long userId,
             @RequestParam Integer year,
@@ -192,7 +192,10 @@ public class AnnualLeaveRuleController {
         try {
             // 检查权限：员工只能查看自己的年假
             User currentUser = getCurrentUser(authentication);
-            if (currentUser != null && !hasAdminRole(currentUser) &&
+            if (currentUser == null) {
+                return ResponseEntity.badRequest().build();
+            }
+            if (!hasAdminRole(currentUser) &&
                 !userId.equals(currentUser.getId())) {
                 return ResponseEntity.status(403).build();
             }
@@ -209,12 +212,15 @@ public class AnnualLeaveRuleController {
      * 计算用户当前年份的年假
      */
     @GetMapping("/calculate/current")
-    @PreAuthorize("hasAnyRole('ADMIN', 'HR_MANAGER', 'EMPLOYEE')")
+    @PreAuthorize("isAuthenticated()")
     public ResponseEntity<AnnualLeaveCalculation> calculateCurrentAnnualLeave(
             @RequestParam(required = false) Long userId,
             Authentication authentication) {
         try {
             User currentUser = getCurrentUser(authentication);
+            if (currentUser == null) {
+                return ResponseEntity.badRequest().build();
+            }
             Long targetUserId = (userId != null && hasAdminRole(currentUser)) ? userId : currentUser.getId();
 
             if (targetUserId == null) {
@@ -233,7 +239,7 @@ public class AnnualLeaveRuleController {
      * 批量计算多个用户的年假
      */
     @PostMapping("/calculate/batch")
-    @PreAuthorize("hasAnyRole('ADMIN', 'HR_MANAGER')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'HR_MANAGER', 'HR')")
     public ResponseEntity<List<AnnualLeaveCalculation>> batchCalculateAnnualLeave(
             @RequestBody BatchCalculateRequest request) {
         try {
@@ -250,7 +256,7 @@ public class AnnualLeaveRuleController {
      * 根据工龄获取年假天数
      */
     @GetMapping("/days")
-    @PreAuthorize("hasAnyRole('ADMIN', 'HR_MANAGER', 'EMPLOYEE')")
+    @PreAuthorize("isAuthenticated()")
     public ResponseEntity<Integer> getAnnualLeaveDays(@RequestParam Double seniorityYears) {
         try {
             Integer days = annualLeaveRuleService.getAnnualLeaveDays(java.math.BigDecimal.valueOf(seniorityYears));
@@ -265,7 +271,7 @@ public class AnnualLeaveRuleController {
      * 获取年假规则统计信息
      */
     @GetMapping("/statistics")
-    @PreAuthorize("hasAnyRole('ADMIN', 'HR_MANAGER')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'HR_MANAGER', 'HR')")
     public ResponseEntity<AnnualLeaveRuleService.RuleStatistics> getRuleStatistics() {
         try {
             AnnualLeaveRuleService.RuleStatistics statistics = annualLeaveRuleService.getRuleStatistics();
@@ -280,7 +286,7 @@ public class AnnualLeaveRuleController {
      * 验证年假规则
      */
     @PostMapping("/validate")
-    @PreAuthorize("hasAnyRole('ADMIN', 'HR_MANAGER')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'HR_MANAGER', 'HR')")
     public ResponseEntity<AnnualLeaveRuleService.ValidationResult> validateRule(@RequestBody AnnualLeaveRule rule) {
         try {
             AnnualLeaveRuleService.ValidationResult validation = annualLeaveRuleService.validateRule(rule);
@@ -295,7 +301,7 @@ public class AnnualLeaveRuleController {
      * 重新计算指定年份所有用户的年假余额
      */
     @PostMapping("/recalculate")
-    @PreAuthorize("hasAnyRole('ADMIN', 'HR_MANAGER')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'HR_MANAGER', 'HR')")
     public ResponseEntity<InitializationResult> recalculateAnnualLeaves(
             @RequestParam Integer year,
             Authentication authentication) {
@@ -365,8 +371,10 @@ public class AnnualLeaveRuleController {
      * 检查用户是否有管理员角色
      */
     private boolean hasAdminRole(User user) {
-        return user.getRoles() != null && user.getRoles().stream()
+        return user != null && user.getRoles() != null && user.getRoles().stream()
+            .filter(java.util.Objects::nonNull)
             .anyMatch(role -> "ROLE_ADMIN".equals(role.getName()) || "ADMIN".equals(role.getName()) ||
-                    "ROLE_HR_MANAGER".equals(role.getName()) || "HR_MANAGER".equals(role.getName()));
+                    "ROLE_HR_MANAGER".equals(role.getName()) || "HR_MANAGER".equals(role.getName()) ||
+                    "ROLE_HR".equals(role.getName()) || "HR".equals(role.getName()));
     }
 }

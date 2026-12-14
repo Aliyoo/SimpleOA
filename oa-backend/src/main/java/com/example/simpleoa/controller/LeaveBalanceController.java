@@ -75,7 +75,7 @@ public class LeaveBalanceController {
      * 查询用户的假期余额
      */
     @GetMapping
-    @PreAuthorize("hasAnyRole('ADMIN', 'HR_MANAGER', 'EMPLOYEE')")
+    @PreAuthorize("isAuthenticated()")
     public ResponseEntity<Page<LeaveBalance>> getUserBalances(
             @RequestParam(required = false) Long userId,
             @RequestParam(required = false) Integer year,
@@ -171,7 +171,7 @@ public class LeaveBalanceController {
      * 获取用户指定年份的所有假期余额
      */
     @GetMapping("/user/{userId}/year/{year}")
-    @PreAuthorize("hasAnyRole('ADMIN', 'HR_MANAGER', 'EMPLOYEE')")
+    @PreAuthorize("isAuthenticated()")
     public ResponseEntity<List<LeaveBalance>> getUserYearlyBalances(
             @PathVariable Long userId,
             @PathVariable Integer year,
@@ -201,7 +201,7 @@ public class LeaveBalanceController {
      * 获取用户的年假计算详情
      */
     @GetMapping("/user/{userId}/annual/{year}")
-    @PreAuthorize("hasAnyRole('ADMIN', 'HR_MANAGER', 'EMPLOYEE')")
+    @PreAuthorize("isAuthenticated()")
     public ResponseEntity<AnnualLeaveCalculation> getUserAnnualLeaveDetails(
             @PathVariable Long userId,
             @PathVariable Integer year,
@@ -230,7 +230,7 @@ public class LeaveBalanceController {
      * 获取用户工龄信息
      */
     @GetMapping("/seniority/{userId}")
-    @PreAuthorize("hasAnyRole('ADMIN', 'HR_MANAGER', 'EMPLOYEE')")
+    @PreAuthorize("isAuthenticated()")
     public ResponseEntity<SeniorityInfo> getUserSeniority(
             @PathVariable Long userId,
             @RequestParam(required = false) @DateTimeFormat(pattern = "yyyy-MM-dd") LocalDate calculateDate,
@@ -260,7 +260,7 @@ public class LeaveBalanceController {
      * 调整用户假期余额
      */
     @PostMapping("/adjust")
-    @PreAuthorize("hasAnyRole('ADMIN', 'HR_MANAGER')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'HR_MANAGER', 'HR')")
     @Transactional
     public ResponseEntity<Map<String, Object>> adjustUserBalance(
             @Valid @RequestBody BalanceAdjustmentRequest request,
@@ -401,7 +401,7 @@ public class LeaveBalanceController {
      * 初始化单个用户的假期余额
      */
     @PostMapping("/initialize/{userId}/{year}")
-    @PreAuthorize("hasAnyRole('ADMIN', 'HR_MANAGER')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'HR_MANAGER', 'HR')")
     public ResponseEntity<Map<String, Object>> initializeUserBalance(
             @PathVariable Long userId,
             @PathVariable Integer year,
@@ -430,7 +430,7 @@ public class LeaveBalanceController {
      * 新员工入职初始化假期余额
      */
     @PostMapping("/initialize/new-employee/{userId}")
-    @PreAuthorize("hasAnyRole('ADMIN', 'HR_MANAGER')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'HR_MANAGER', 'HR')")
     public ResponseEntity<Map<String, Object>> initializeNewEmployeeBalance(
             @PathVariable Long userId,
             @RequestParam @DateTimeFormat(pattern = "yyyy-MM-dd") LocalDate hireDate,
@@ -500,7 +500,7 @@ public class LeaveBalanceController {
      * 重新计算用户假期余额
      */
     @PostMapping("/recalculate/{userId}/{year}")
-    @PreAuthorize("hasAnyRole('ADMIN', 'HR_MANAGER')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'HR_MANAGER', 'HR')")
     public ResponseEntity<Map<String, Object>> recalculateUserBalance(
             @PathVariable Long userId,
             @PathVariable Integer year,
@@ -529,7 +529,7 @@ public class LeaveBalanceController {
      * 获取假期余额初始化状态报告
      */
     @GetMapping("/initialization-status/{year}")
-    @PreAuthorize("hasAnyRole('ADMIN', 'HR_MANAGER')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'HR_MANAGER', 'HR')")
     public ResponseEntity<LeaveBalanceInitializationService.InitializationStatusReport> getInitializationStatus(
             @PathVariable Integer year) {
 
@@ -587,7 +587,7 @@ public class LeaveBalanceController {
      * 获取假期余额统计信息
      */
     @GetMapping("/statistics")
-    @PreAuthorize("hasAnyRole('ADMIN', 'HR_MANAGER')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'HR_MANAGER', 'HR')")
     public ResponseEntity<Map<String, Object>> getBalanceStatistics(
             @RequestParam(required = false) Integer year,
             @RequestParam(required = false) String departmentId) {
@@ -640,9 +640,11 @@ public class LeaveBalanceController {
      * 检查用户是否有管理员角色
      */
     private boolean hasAdminRole(User user) {
-        return user.getRoles() != null && user.getRoles().stream()
+        return user != null && user.getRoles() != null && user.getRoles().stream()
+            .filter(java.util.Objects::nonNull)
             .anyMatch(role -> "ROLE_ADMIN".equals(role.getName()) || "ADMIN".equals(role.getName()) ||
-                    "ROLE_HR_MANAGER".equals(role.getName()) || "HR_MANAGER".equals(role.getName()));
+                    "ROLE_HR_MANAGER".equals(role.getName()) || "HR_MANAGER".equals(role.getName()) ||
+                    "ROLE_HR".equals(role.getName()) || "HR".equals(role.getName()));
     }
 
     /**

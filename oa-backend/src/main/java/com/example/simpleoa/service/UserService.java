@@ -220,7 +220,8 @@ public class UserService implements UserDetailsService {
     })
     public User updatePersonnelStatus(Long userId, PersonnelStatus newStatus, 
                                        String changeReason, Long operatorId) {
-        return updatePersonnelStatus(userId, newStatus, changeReason, null, null, operatorId);
+        String resignationReason = newStatus == PersonnelStatus.RESIGNED ? changeReason : null;
+        return updatePersonnelStatus(userId, newStatus, changeReason, resignationReason, null, operatorId);
     }
     
     /**

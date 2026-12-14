@@ -234,6 +234,9 @@ public class ApprovalFlowServiceImpl implements ApprovalFlowService {
                 !Objects.equals(currentUser.getId(), flow.getApprover().getId())) {
             throw new AccessDeniedException("只有当前分配的审批人可以处理该报销申请");
         }
+        if (!"APPROVED".equals(status) && !"REJECTED".equals(status)) {
+            throw new IllegalArgumentException("报销审批状态只允许 APPROVED 或 REJECTED");
+        }
         if (flow.getReimbursementRequest() == null || flow.getReimbursementRequest().getId() == null) {
             throw new IllegalStateException("报销审批流程缺少报销单关联");
         }

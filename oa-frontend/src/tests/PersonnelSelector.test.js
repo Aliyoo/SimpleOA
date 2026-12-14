@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { mount } from '@vue/test-utils'
 import PersonnelSelector from '../components/PersonnelSelector.vue'
-import { ElSelect, ElOption, ElInput, ElTag } from 'element-plus'
+import { ElSelect, ElOption, ElInput, ElTag, ElButton } from 'element-plus'
 
 // Mock axios
 vi.mock('../utils/axios.js', () => ({
@@ -47,7 +47,8 @@ describe('PersonnelSelector', () => {
           ElSelect,
           ElOption,
           ElInput,
-          ElTag
+          ElTag,
+          ElButton
         }
       }
     })

@@ -58,4 +58,72 @@ describe('MobileApprovalCards', () => {
     expect(wrapper.emitted('approve')[0][0]).toEqual(approval)
     expect(wrapper.emitted('page-change')[0][0]).toBe(2)
   })
+
+  it('支持请假审批卡片渲染并隐藏驳回修改按钮', async () => {
+    const leaveApproval = {
+      id: 21,
+      status: 'PENDING',
+      createTime: '2026-06-01T09:00:00',
+      requestType: 'LEAVE',
+      leaveRequest: {
+        status: 'PENDING_MANAGER_APPROVAL',
+        leaveType: 'ANNUAL_LEAVE',
+        reason: '家庭休假',
+        leaveDays: 2,
+        startDate: '2026-06-10',
+        endDate: '2026-06-11',
+        applicant: { realName: '李四' }
+      }
+    }
+
+    const wrapper = mountCards({
+      approvals: [leaveApproval],
+      requestType: 'LEAVE'
+    })
+
+    expect(wrapper.text()).toContain('请假审批 - 李四')
+    expect(wrapper.text()).toContain('年假')
+    expect(wrapper.text()).toContain('家庭休假')
+    expect(wrapper.text()).toContain('待经理审批')
+    expect(wrapper.find('.card-checkbox').exists()).toBe(true)
+
+    const buttonTexts = wrapper.findAll('button').map((b) => b.text())
+    expect(buttonTexts).toContain('同意')
+    expect(buttonTexts).toContain('拒绝')
+    expect(buttonTexts).not.toContain('驳回修改')
+
+    await wrapper.findAll('button').find((button) => button.text() === '同意').trigger('click')
+    expect(wrapper.emitted('approve')[0][0]).toEqual(leaveApproval)
+  })
+
+  it('当请假单已批准或已撤回时隐藏审批选择框与操作按钮', () => {
+    for (const leaveStatus of ['APPROVED', 'CANCELLED']) {
+      const processedLeaveApproval = {
+        id: 22,
+        status: 'PENDING',
+        createTime: '2026-06-01T09:00:00',
+        requestType: 'LEAVE',
+        leaveRequest: {
+          status: leaveStatus,
+          leaveType: 'SICK_LEAVE',
+          reason: '就医',
+          leaveDays: 1,
+          startDate: '2026-06-12',
+          endDate: '2026-06-12',
+          applicant: { realName: '王五' }
+        }
+      }
+
+      const wrapper = mountCards({
+        approvals: [processedLeaveApproval],
+        requestType: 'LEAVE'
+      })
+
+      expect(wrapper.find('.card-checkbox').exists()).toBe(false)
+      const buttonTexts = wrapper.findAll('button').map((b) => b.text())
+      expect(buttonTexts).toContain('查看')
+      expect(buttonTexts).not.toContain('同意')
+      expect(buttonTexts).not.toContain('拒绝')
+    }
+  })
 })

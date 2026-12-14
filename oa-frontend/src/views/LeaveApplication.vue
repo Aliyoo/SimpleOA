@@ -5,7 +5,7 @@
         <div class="oa-section-header">
           <h3 class="oa-section-title">申请信息</h3>
         </div>
-        <el-form ref="leaveForm" :model="leaveForm" :rules="rules" label-width="120px">
+        <el-form ref="formRef" :model="leaveForm" :rules="rules" label-width="120px">
           <el-form-item label="请假类型" prop="leaveType">
             <el-select v-model="leaveForm.leaveType" placeholder="请选择请假类型">
               <el-option label="年假" value="ANNUAL_LEAVE"></el-option>
@@ -42,6 +42,8 @@ import { ref } from 'vue'
 import api from '../utils/axios.js'
 import { ElMessage } from 'element-plus'
 
+const formRef = ref(null)
+
 const leaveForm = ref({
   leaveType: '',
   startDate: '',
@@ -57,12 +59,19 @@ const rules = {
 }
 
 const submitForm = async () => {
+  if (formRef.value) {
+    try {
+      await formRef.value.validate()
+    } catch {
+      return
+    }
+  }
   try {
-    await api.post('/api/leave/apply', leaveForm.value)
+    await api.post('/api/leave/apply', { ...leaveForm.value })
     ElMessage.success('请假申请提交成功')
     resetForm()
   } catch (error) {
-    ElMessage.error('提交失败：' + error.message)
+    ElMessage.error('提交失败：' + (error.response?.data?.error || error.response?.data?.message || error.message))
   }
 }
 
@@ -73,6 +82,7 @@ const resetForm = () => {
     endDate: '',
     reason: ''
   }
+  formRef.value?.clearValidate?.()
 }
 </script>
 

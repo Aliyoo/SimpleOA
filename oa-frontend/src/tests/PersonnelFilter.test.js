@@ -1,7 +1,16 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import PersonnelFilter from '../components/PersonnelFilter.vue'
-import { ElForm, ElFormItem, ElSelect, ElOption, ElButton, ElDatePicker, ElInput, ElSwitch } from 'element-plus'
+import {
+  ElForm,
+  ElFormItem,
+  ElSelect,
+  ElOption,
+  ElButton,
+  ElDatePicker,
+  ElInput,
+  ElSwitch
+} from 'element-plus'
 
 // Mock axios
 vi.mock('../utils/axios.js', () => ({
@@ -31,9 +40,19 @@ describe('PersonnelFilter', () => {
           ElDatePicker,
           ElInput,
           ElSwitch
+        },
+        stubs: {
+          'el-icon': { template: '<i><slot /></i>' },
+          'el-tag': { props: ['type', 'closable', 'size'], template: '<span class="el-tag"><slot /></span>' },
+          'el-descriptions': { props: ['column', 'border', 'size'], template: '<div class="el-descriptions"><slot /></div>' },
+          'el-descriptions-item': { props: ['label'], template: '<div class="el-descriptions-item"><slot /></div>' }
         }
       }
     })
+  })
+
+  afterEach(() => {
+    wrapper?.unmount()
   })
 
   it('应该正确渲染组件', () => {
@@ -88,14 +107,18 @@ describe('PersonnelFilter', () => {
   })
 
   it('应该正确处理筛选条件变更', async () => {
-    const emitted = []
-    wrapper.vm.$emit = vi.fn((event, data) => {
-      emitted.push({ event, data })
-    })
+    wrapper.vm.activePreset = 'all-active'
+    wrapper.vm.filterForm.department = '技术部'
+    await wrapper.vm.$nextTick()
 
     wrapper.vm.handleFilterChange()
-    
+    await wrapper.vm.$nextTick()
+
     expect(wrapper.vm.activePreset).toBe('')
+    expect(wrapper.emitted('filter-change')).toBeTruthy()
+    expect(wrapper.emitted('filter-change')[0][0]).toMatchObject({ department: '技术部' })
+    expect(wrapper.emitted('update:modelValue')).toBeTruthy()
+    expect(wrapper.emitted('update:modelValue').at(-1)[0]).toMatchObject({ department: '技术部' })
   })
 
   it('应该正确重置筛选条件', () => {

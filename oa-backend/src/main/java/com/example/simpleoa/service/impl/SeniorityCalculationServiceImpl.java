@@ -44,8 +44,7 @@ public class SeniorityCalculationServiceImpl implements SeniorityCalculationServ
             throw new IllegalArgumentException("用户入职日期为空，ID：" + userId);
         }
 
-        LocalDate hireDate = user.getHireDate().toInstant()
-            .atZone(ZoneId.systemDefault()).toLocalDate();
+        LocalDate hireDate = toLocalDate(user.getHireDate());
 
         // 确保计算日期不早于入职日期
         if (calculateDate.isBefore(hireDate)) {
@@ -115,8 +114,14 @@ public class SeniorityCalculationServiceImpl implements SeniorityCalculationServ
             return null;
         }
 
-        return user.getHireDate().toInstant()
-            .atZone(ZoneId.systemDefault()).toLocalDate();
+        return toLocalDate(user.getHireDate());
+    }
+
+    private LocalDate toLocalDate(java.util.Date date) {
+        if (date instanceof java.sql.Date sqlDate) {
+            return sqlDate.toLocalDate();
+        }
+        return date.toInstant().atZone(ZoneId.systemDefault()).toLocalDate();
     }
 
     @Override

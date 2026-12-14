@@ -43,7 +43,10 @@ public class HolidayServiceImpl implements HolidayService {
 
     @Override
     public Optional<Holiday> getHolidayByDate(Date date) {
-        return holidayRepository.findByDate(date.toInstant().atZone(ZoneId.systemDefault()).toLocalDate());
+        LocalDate localDate = (date instanceof java.sql.Date sqlDate)
+                ? sqlDate.toLocalDate()
+                : date.toInstant().atZone(ZoneId.systemDefault()).toLocalDate();
+        return holidayRepository.findByDate(localDate);
     }
 
     @Override

@@ -453,32 +453,34 @@ public class ProjectService {
         return workTimeService.getTotalHoursByProject(project);
     }
 
+    private LocalDate toLocalDate(Date date) {
+        if (date == null) {
+            return null;
+        }
+        if (date instanceof java.sql.Date sqlDate) {
+            return sqlDate.toLocalDate();
+        }
+        return date.toInstant().atZone(ZoneId.systemDefault()).toLocalDate();
+    }
+
     public Map<String, Object> getDetailedStatsByProject(Long projectId, Date startDate, Date endDate) {
         Project project = projectRepository.findById(projectId).orElseThrow(() -> new RuntimeException("Project not found"));
-        LocalDate startDateL = startDate != null ? startDate.toInstant().atZone(ZoneId.systemDefault()).toLocalDate() : null;
-        LocalDate endDateL = endDate != null ? endDate.toInstant().atZone(ZoneId.systemDefault()).toLocalDate() : null;
-        return workTimeService.getDetailedStatsByProject(project, startDateL, endDateL);
+        return workTimeService.getDetailedStatsByProject(project, toLocalDate(startDate), toLocalDate(endDate));
     }
 
     public Map<String, Double> getHoursByProjectType(Long projectId, Date startDate, Date endDate) {
         Project project = projectRepository.findById(projectId).orElseThrow(() -> new RuntimeException("Project not found"));
-        LocalDate startDateL = startDate != null ? startDate.toInstant().atZone(ZoneId.systemDefault()).toLocalDate() : null;
-        LocalDate endDateL = endDate != null ? endDate.toInstant().atZone(ZoneId.systemDefault()).toLocalDate() : null;
-        return workTimeService.getHoursByProjectType(project, startDateL, endDateL);
+        return workTimeService.getHoursByProjectType(project, toLocalDate(startDate), toLocalDate(endDate));
     }
 
     public Map<ProjectStatus, Double> getHoursByProjectStatus(Long projectId, Date startDate, Date endDate) {
         Project project = projectRepository.findById(projectId).orElseThrow(() -> new RuntimeException("Project not found"));
-        LocalDate startDateL = startDate != null ? startDate.toInstant().atZone(ZoneId.systemDefault()).toLocalDate() : null;
-        LocalDate endDateL = endDate != null ? endDate.toInstant().atZone(ZoneId.systemDefault()).toLocalDate() : null;
-        return workTimeService.getHoursByProjectStatus(project, startDateL, endDateL);
+        return workTimeService.getHoursByProjectStatus(project, toLocalDate(startDate), toLocalDate(endDate));
     }
 
     public Map<String, Double> getHoursByProjectPriority(Long projectId, Date startDate, Date endDate) {
         Project project = projectRepository.findById(projectId).orElseThrow(() -> new RuntimeException("Project not found"));
-        LocalDate startDateL = startDate != null ? startDate.toInstant().atZone(ZoneId.systemDefault()).toLocalDate() : null;
-        LocalDate endDateL = endDate != null ? endDate.toInstant().atZone(ZoneId.systemDefault()).toLocalDate() : null;
-        return workTimeService.getHoursByProjectPriority(project, startDateL, endDateL);
+        return workTimeService.getHoursByProjectPriority(project, toLocalDate(startDate), toLocalDate(endDate));
     }
 
     /**

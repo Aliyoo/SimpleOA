@@ -93,6 +93,16 @@ public class AuthController {
             authentication.getPrincipal() instanceof User
         ) {
             User currentUser = (User) authentication.getPrincipal();
+            if (currentUser.getId() != null) {
+                try {
+                    User freshUser = userService.getUserById(currentUser.getId());
+                    if (freshUser != null) {
+                        return ResponseEntity.ok(freshUser);
+                    }
+                } catch (RuntimeException ignored) {
+                    // Fallback to security principal when user is mocked or not persisted in DB
+                }
+            }
             return ResponseEntity.ok(currentUser);
         } else {
             Map<String, Object> response = new HashMap<>();

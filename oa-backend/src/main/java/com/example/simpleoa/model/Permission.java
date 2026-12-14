@@ -99,6 +99,7 @@ public class Permission {
         joinColumns = @JoinColumn(name = "permission_id"))
     @MapKeyColumn(name = "function_name")
     @Column(name = "has_access")
+    @JsonIgnore
     private Map<String, Boolean> functionPermissions = new HashMap<>();
 
     @ElementCollection
@@ -106,5 +107,6 @@ public class Permission {
         joinColumns = @JoinColumn(name = "permission_id"))
     @MapKeyColumn(name = "data_type")
     @Column(name = "access_level")
+    @JsonIgnore
     private Map<String, String> dataPermissions = new HashMap<>();
 }

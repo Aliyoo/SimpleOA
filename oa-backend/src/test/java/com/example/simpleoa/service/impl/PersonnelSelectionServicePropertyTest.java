@@ -15,7 +15,7 @@ import java.util.*;
 import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
@@ -26,6 +26,9 @@ import static org.mockito.Mockito.when;
  * Validates: Requirements 4.1
  */
 class PersonnelSelectionServicePropertyTest {
+
+    private static final List<PersonnelStatus> DEFAULT_STATUSES =
+            Arrays.asList(PersonnelStatus.ACTIVE, PersonnelStatus.PROBATION);
 
     /**
      * Property 8: 可分配用户只返回活跃状态
@@ -46,7 +49,7 @@ class PersonnelSelectionServicePropertyTest {
         
         // Mock UserRepository
         UserRepository mockRepo = Mockito.mock(UserRepository.class);
-        when(mockRepo.findByPersonnelStatusIn(any())).thenReturn(expectedUsers);
+        when(mockRepo.findByPersonnelStatusInOrNull(DEFAULT_STATUSES)).thenReturn(expectedUsers);
         
         // 创建服务实例
         PersonnelSelectionServiceImpl service = new PersonnelSelectionServiceImpl();
@@ -54,6 +57,7 @@ class PersonnelSelectionServicePropertyTest {
         
         // 执行
         List<User> result = service.getAssignableUsers();
+        verify(mockRepo).findByPersonnelStatusInOrNull(DEFAULT_STATUSES);
         
         // 验证：返回的所有用户状态都是ACTIVE或PROBATION
         for (User user : result) {
@@ -96,13 +100,14 @@ class PersonnelSelectionServicePropertyTest {
                 .collect(Collectors.toList());
         
         UserRepository mockRepo = Mockito.mock(UserRepository.class);
-        when(mockRepo.findByPersonnelStatusIn(any())).thenReturn(expectedUsers);
+        when(mockRepo.findByPersonnelStatusInOrNull(DEFAULT_STATUSES)).thenReturn(expectedUsers);
         
         PersonnelSelectionServiceImpl service = new PersonnelSelectionServiceImpl();
         setField(service, "userRepository", mockRepo);
         
         // 执行
         List<User> result = service.getAssignableUsers();
+        verify(mockRepo).findByPersonnelStatusInOrNull(DEFAULT_STATUSES);
         
         // 验证
         assertEquals(expectedCount, result.size(),
@@ -133,13 +138,14 @@ class PersonnelSelectionServicePropertyTest {
                 .collect(Collectors.toList());
         
         UserRepository mockRepo = Mockito.mock(UserRepository.class);
-        when(mockRepo.findByPersonnelStatusIn(includeStatuses)).thenReturn(expectedUsers);
+        when(mockRepo.findByPersonnelStatusInOrNull(includeStatuses)).thenReturn(expectedUsers);
         
         PersonnelSelectionServiceImpl service = new PersonnelSelectionServiceImpl();
         setField(service, "userRepository", mockRepo);
         
         // 执行
         List<User> result = service.getAssignableUsers(includeStatuses);
+        verify(mockRepo).findByPersonnelStatusInOrNull(includeStatuses);
         
         // 验证：如果原始数据中有RESIGNED用户，结果中也应该有
         boolean hasResignedInSource = allUsers.stream()

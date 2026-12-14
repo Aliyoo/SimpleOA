@@ -63,6 +63,14 @@ class UserServicePersonnelStatusPropertyTest {
         assertThrows(IllegalArgumentException.class, () -> {
             service.updatePersonnelStatus(userId, PersonnelStatus.RESIGNED, "   ", operatorId);
         }, "离职时提供纯空白字符串原因应抛出IllegalArgumentException");
+
+        // 验证：6参数重载在提供变更原因但缺少离职原因时也应抛出异常
+        assertThrows(IllegalArgumentException.class, () -> {
+            service.updatePersonnelStatus(userId, PersonnelStatus.RESIGNED, "正常变更原因", null, null, operatorId);
+        }, "6参数重载缺少离职原因应抛出IllegalArgumentException");
+        assertThrows(IllegalArgumentException.class, () -> {
+            service.updatePersonnelStatus(userId, PersonnelStatus.RESIGNED, "正常变更原因", "   ", null, operatorId);
+        }, "6参数重载提供空白离职原因应抛出IllegalArgumentException");
     }
 
     /**
@@ -111,25 +119,31 @@ class UserServicePersonnelStatusPropertyTest {
         // 验证：enabled字段已同步更新
         assertEquals(0, result.getEnabled(),
                 "enabled字段应同步更新为0");
+
+        verify(mockAuditService).createAuditRecord(
+                eq(userId), eq(PersonnelStatus.ACTIVE), eq(PersonnelStatus.RESIGNED), eq(reason), eq(operatorId));
     }
 
     /**
-     * Property 14 扩展: 非离职状态变更不需要原因
-     * For any attempt to change a user's status to a non-RESIGNED status, 
-     * the operation SHALL succeed without requiring a reason.
+     * Property 14 扩展: 非离职状态变更校验变更原因且不要求离职原因，并清除离职信息
      */
     @Property(tries = 100)
-    void updatePersonnelStatusToNonResignedDoesNotRequireReason(
+    void updatePersonnelStatusToNonResignedRequiresChangeReasonAndClearsResignationInfo(
             @ForAll @LongRange(min = 1, max = 10000) Long userId,
             @ForAll("nonResignedStatuses") PersonnelStatus newStatus,
+            @ForAll @StringLength(min = 1, max = 100) String changeReason,
             @ForAll @LongRange(min = 1, max = 10000) Long operatorId
     ) {
+        Assume.that(!changeReason.trim().isEmpty());
+
         // Mock依赖
         UserRepository mockUserRepo = Mockito.mock(UserRepository.class);
         UserStatusAuditService mockAuditService = Mockito.mock(UserStatusAuditService.class);
         
         // 创建测试用户（当前状态为RESIGNED）
         User existingUser = createTestUser(userId, PersonnelStatus.RESIGNED);
+        existingUser.setResignationDate(new java.util.Date());
+        existingUser.setResignationReason("原离职原因");
         when(mockUserRepo.findById(userId)).thenReturn(Optional.of(existingUser));
         when(mockUserRepo.save(any(User.class))).thenAnswer(invocation -> invocation.getArgument(0));
         when(mockAuditService.createAuditRecord(any(), any(), any(), any(), any()))
@@ -137,9 +151,13 @@ class UserServicePersonnelStatusPropertyTest {
         
         // 创建UserService
         UserService service = createUserServiceWithMocks(mockUserRepo, mockAuditService);
+
+        // 缺少changeReason应抛出IllegalArgumentException
+        assertThrows(IllegalArgumentException.class,
+                () -> service.updatePersonnelStatus(userId, newStatus, null, operatorId));
         
-        // 执行：不提供原因
-        User result = service.updatePersonnelStatus(userId, newStatus, null, operatorId);
+        // 提供changeReason且resignationReason为null应成功更新并清除离职信息
+        User result = service.updatePersonnelStatus(userId, newStatus, changeReason, null, null, operatorId);
         
         // 验证：状态已更新
         assertEquals(newStatus, result.getPersonnelStatus(),
@@ -154,6 +172,9 @@ class UserServicePersonnelStatusPropertyTest {
         // 验证：enabled字段已同步更新
         assertEquals(1, result.getEnabled(),
                 "enabled字段应同步更新为1");
+
+        verify(mockAuditService).createAuditRecord(
+                eq(userId), eq(PersonnelStatus.RESIGNED), eq(newStatus), eq(changeReason), eq(operatorId));
     }
 
     /**
@@ -199,6 +220,9 @@ class UserServicePersonnelStatusPropertyTest {
         long resignationTime = result.getResignationDate().getTime();
         assertTrue(Math.abs(now - resignationTime) < 86400000,
                 "离职日期应接近当前日期");
+
+        verify(mockAuditService).createAuditRecord(
+                eq(userId), eq(PersonnelStatus.ACTIVE), eq(PersonnelStatus.RESIGNED), eq(reason), eq(operatorId));
     }
 
     /**
@@ -223,9 +247,9 @@ class UserServicePersonnelStatusPropertyTest {
         // 创建UserService
         UserService service = createUserServiceWithMocks(mockUserRepo, mockAuditService);
         
-        // 执行：状态不变
-        String reason = currentStatus == PersonnelStatus.RESIGNED ? "测试原因" : null;
-        User result = service.updatePersonnelStatus(userId, currentStatus, reason, operatorId);
+        // 执行：状态不变（传入有效changeReason以到达状态比较分支）
+        User result = service.updatePersonnelStatus(userId, currentStatus, "测试原因", operatorId);
+        assertSame(existingUser, result);
         
         // 验证：没有创建审计记录
         verify(mockAuditService, never()).createAuditRecord(any(), any(), any(), any(), any());

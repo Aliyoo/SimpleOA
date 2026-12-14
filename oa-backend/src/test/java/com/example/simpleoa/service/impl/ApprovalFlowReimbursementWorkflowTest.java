@@ -176,6 +176,111 @@ class ApprovalFlowReimbursementWorkflowTest {
         verify(approvalFlowRepository, never()).save(any(ApprovalFlow.class));
     }
 
+    @Test
+    void financeApprovalCallsProcessApprovedReimbursementAndSavesFlow() {
+        User finance = user(5L, "finance");
+        authenticate(finance);
+        ReimbursementServiceImpl reimbursementService = org.mockito.Mockito.mock(ReimbursementServiceImpl.class);
+        service.setReimbursementService(reimbursementService);
+
+        ReimbursementRequest request = request(user(1L, "applicant"),
+                ReimbursementStatus.PENDING_FINANCE_REVIEW);
+        ApprovalFlow flow = flow(16L, request, finance);
+        when(approvalFlowRepository.findByIdForUpdate(16L)).thenReturn(Optional.of(flow));
+        when(reimbursementRequestRepository.findById(20L)).thenReturn(Optional.of(request));
+        when(approvalFlowRepository.save(any(ApprovalFlow.class))).thenAnswer(call -> call.getArgument(0));
+
+        ApprovalFlow updated = service.updateApprovalFlowStatus(16L, "APPROVED", "财务同意");
+
+        verify(reimbursementService).processApprovedReimbursement(20L);
+        assertEquals("APPROVED", updated.getStatus());
+        verify(approvalFlowRepository).save(flow);
+    }
+
+    @Test
+    void financeApprovalBudgetFailureThrowsAndDoesNotSaveFlow() {
+        User finance = user(5L, "finance");
+        authenticate(finance);
+        ReimbursementServiceImpl reimbursementService = org.mockito.Mockito.mock(ReimbursementServiceImpl.class);
+        org.mockito.Mockito.doThrow(new RuntimeException("budget exceeded"))
+                .when(reimbursementService).processApprovedReimbursement(20L);
+        service.setReimbursementService(reimbursementService);
+
+        ReimbursementRequest request = request(user(1L, "applicant"),
+                ReimbursementStatus.PENDING_FINANCE_REVIEW);
+        ApprovalFlow flow = flow(17L, request, finance);
+        when(approvalFlowRepository.findByIdForUpdate(17L)).thenReturn(Optional.of(flow));
+        when(reimbursementRequestRepository.findById(20L)).thenReturn(Optional.of(request));
+
+        assertThrows(RuntimeException.class,
+                () -> service.updateApprovalFlowStatus(17L, "APPROVED", "财务同意"));
+        verify(approvalFlowRepository, never()).save(any(ApprovalFlow.class));
+    }
+
+    @Test
+    void directRejectionWithoutReturnPrefixSetsRejectedAndPreservesComment() {
+        User leader = user(3L, "leader");
+        authenticate(leader);
+        ReimbursementRequest request = request(user(1L, "applicant"),
+                ReimbursementStatus.PENDING_LEADER_APPROVAL);
+        ApprovalFlow flow = flow(18L, request, leader);
+        when(approvalFlowRepository.findByIdForUpdate(18L)).thenReturn(Optional.of(flow));
+        when(reimbursementRequestRepository.findById(20L)).thenReturn(Optional.of(request));
+        when(reimbursementRequestRepository.save(any(ReimbursementRequest.class)))
+                .thenAnswer(call -> call.getArgument(0));
+        when(approvalFlowRepository.save(any(ApprovalFlow.class)))
+                .thenAnswer(call -> call.getArgument(0));
+
+        ApprovalFlow updated = service.updateApprovalFlowStatus(18L, "REJECTED", "不符合报销标准");
+
+        assertEquals("REJECTED", updated.getStatus());
+        assertEquals(ReimbursementStatus.REJECTED, request.getStatus());
+        assertEquals("不符合报销标准", request.getComment());
+    }
+
+    @Test
+    void reimbursementFlowRejectsInvalidStatus() {
+        User manager = user(2L, "manager");
+        authenticate(manager);
+        ReimbursementRequest request = request(user(1L, "applicant"),
+                ReimbursementStatus.PENDING_MANAGER_APPROVAL);
+        ApprovalFlow flow = flow(19L, request, manager);
+        when(approvalFlowRepository.findByIdForUpdate(19L)).thenReturn(Optional.of(flow));
+
+        assertThrows(IllegalArgumentException.class,
+                () -> service.updateApprovalFlowStatus(19L, "PENDING", "无效状态"));
+        assertThrows(IllegalArgumentException.class,
+                () -> service.updateApprovalFlowStatus(19L, "CANCELLED", "无效状态"));
+        verify(reimbursementRequestRepository, never()).save(any(ReimbursementRequest.class));
+        verify(approvalFlowRepository, never()).save(any(ApprovalFlow.class));
+    }
+
+    @Test
+    void batchUpdateApprovalStatusEnforcesAssignedApproverOnReimbursement() {
+        User applicant = user(1L, "applicant");
+        User assignedLeader = user(3L, "leader");
+        User otherUser = user(9L, "intruder");
+        ReimbursementRequest request = request(applicant, ReimbursementStatus.PENDING_LEADER_APPROVAL);
+        ApprovalFlow flow = flow(21L, request, assignedLeader);
+        when(approvalFlowRepository.findByIdForUpdate(21L)).thenReturn(Optional.of(flow));
+
+        authenticate(otherUser);
+        assertThrows(AccessDeniedException.class,
+                () -> service.batchUpdateApprovalStatus(List.of(21L), "APPROVED", "越权"));
+        assertEquals("PENDING", flow.getStatus());
+
+        authenticate(assignedLeader);
+        when(reimbursementRequestRepository.findById(20L)).thenReturn(Optional.of(request));
+        when(reimbursementRequestRepository.save(any(ReimbursementRequest.class)))
+                .thenAnswer(call -> call.getArgument(0));
+        when(approvalFlowRepository.save(any(ApprovalFlow.class)))
+                .thenAnswer(call -> call.getArgument(0));
+
+        assertEquals(1, service.batchUpdateApprovalStatus(List.of(21L), "APPROVED", "批量通过"));
+        assertEquals("APPROVED", flow.getStatus());
+        assertEquals(ReimbursementStatus.PENDING_FINANCE_REVIEW, request.getStatus());
+    }
+
     private static ReimbursementRequest request(User applicant, ReimbursementStatus status) {
         ReimbursementRequest request = new ReimbursementRequest();
         request.setId(20L);

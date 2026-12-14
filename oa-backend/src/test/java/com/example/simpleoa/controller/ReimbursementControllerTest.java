@@ -1,24 +1,27 @@
 package com.example.simpleoa.controller;
 
+import com.example.simpleoa.common.ApiResponse;
 import com.example.simpleoa.model.ReimbursementRequest;
 import com.example.simpleoa.model.ReimbursementRequestDTO;
+import com.example.simpleoa.model.ReimbursementStatus;
 import com.example.simpleoa.model.User;
 import com.example.simpleoa.service.ReimbursementService;
 import com.example.simpleoa.service.UserService;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.core.Authentication;
-import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -38,24 +41,29 @@ class ReimbursementControllerTest {
         MockitoAnnotations.openMocks(this);
     }
 
+    @AfterEach
+    void tearDown() {
+        SecurityContextHolder.clearContext();
+    }
+
     @Test
     void testSubmitReimbursement() {
-        // Arrange
         User user = new User();
         user.setId(1L);
-        Authentication authentication = mock(Authentication.class);
-        SecurityContext securityContext = mock(SecurityContext.class);
-        when(securityContext.getAuthentication()).thenReturn(authentication);
-        SecurityContextHolder.setContext(securityContext);
-        when(SecurityContextHolder.getContext().getAuthentication().getPrincipal()).thenReturn(user);
+        ReimbursementRequest submitted = new ReimbursementRequest();
+        submitted.setId(1L);
+        submitted.setStatus(ReimbursementStatus.PENDING_MANAGER_APPROVAL);
 
-        when(reimbursementService.submitForApproval(any(Long.class), any(Long.class))).thenReturn(new ReimbursementRequest());
+        when(reimbursementService.submitForApproval(1L, 1L)).thenReturn(submitted);
 
-        // Act
-        ResponseEntity<?> response = reimbursementController.submitForApproval(1L, user);
+        ResponseEntity<ApiResponse<ReimbursementRequest>> response =
+                reimbursementController.submitForApproval(1L, user);
 
-        // Assert
-        assertNotNull(response);
+        assertEquals(HttpStatus.OK, response.getStatusCode());
+        assertNotNull(response.getBody());
+        assertEquals(200, response.getBody().getCode());
+        assertEquals(ReimbursementStatus.PENDING_MANAGER_APPROVAL, response.getBody().getData().getStatus());
+        verify(reimbursementService).submitForApproval(eq(1L), eq(1L));
     }
 
     @Test
@@ -64,12 +72,38 @@ class ReimbursementControllerTest {
         authenticatedUser.setId(42L);
         ReimbursementRequestDTO dto = new ReimbursementRequestDTO();
         dto.setTitle("差旅报销");
+        ReimbursementRequest created = new ReimbursementRequest();
+        created.setId(99L);
+        created.setTitle("差旅报销");
+
         when(reimbursementService.validateReimbursementBudget(dto)).thenReturn(true);
-        when(reimbursementService.createReimbursement(dto, 42L)).thenReturn(new ReimbursementRequest());
+        when(reimbursementService.createReimbursement(dto, 42L)).thenReturn(created);
 
-        ResponseEntity<?> response = reimbursementController.createReimbursement(dto, authenticatedUser);
+        ResponseEntity<ApiResponse<ReimbursementRequest>> response =
+                reimbursementController.createReimbursement(dto, authenticatedUser);
 
-        assertNotNull(response);
+        assertEquals(HttpStatus.OK, response.getStatusCode());
+        assertNotNull(response.getBody());
+        assertEquals(200, response.getBody().getCode());
+        assertEquals(99L, response.getBody().getData().getId());
         verify(reimbursementService).createReimbursement(eq(dto), eq(42L));
+    }
+
+    @Test
+    void createReimbursementReturnsBadRequestWhenBudgetInvalid() {
+        User authenticatedUser = new User();
+        authenticatedUser.setId(42L);
+        ReimbursementRequestDTO dto = new ReimbursementRequestDTO();
+        dto.setTitle("超预算报销");
+
+        when(reimbursementService.validateReimbursementBudget(dto)).thenReturn(false);
+
+        ResponseEntity<ApiResponse<ReimbursementRequest>> response =
+                reimbursementController.createReimbursement(dto, authenticatedUser);
+
+        assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
+        assertNotNull(response.getBody());
+        assertEquals("预算不足，无法创建报销申请", response.getBody().getMessage());
+        verify(reimbursementService, never()).createReimbursement(any(), any());
     }
 }

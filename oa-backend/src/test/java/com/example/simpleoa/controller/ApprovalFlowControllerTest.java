@@ -8,17 +8,14 @@ import com.example.simpleoa.service.ApprovalFlowService;
 import com.example.simpleoa.service.UserService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
-import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.web.servlet.MockMvc;
-import org.springframework.test.web.servlet.MvcResult;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -27,27 +24,19 @@ import java.util.Arrays;
 import java.util.Date;
 import java.util.List;
 
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @WebMvcTest(ApprovalFlowController.class)
-@Import({TestSecurityConfig.class, ApprovalFlowControllerTest.JwtFilterRegistrationConfig.class})
+@Import(TestSecurityConfig.class)
 public class ApprovalFlowControllerTest {
-
-    @TestConfiguration
-    static class JwtFilterRegistrationConfig {
-        @Bean
-        FilterRegistrationBean<JwtAuthenticationFilter> disableMockJwtFilterRegistration(
-                JwtAuthenticationFilter jwtAuthenticationFilter) {
-            FilterRegistrationBean<JwtAuthenticationFilter> registration =
-                    new FilterRegistrationBean<>(jwtAuthenticationFilter);
-            registration.setEnabled(false);
-            return registration;
-        }
-    }
 
     @Autowired
     private MockMvc mockMvc;
@@ -120,8 +109,7 @@ public class ApprovalFlowControllerTest {
         when(approvalFlowService.getApprovalFlowsByApproverWithFilters(1L, null, null, null, null, null))
                 .thenReturn(mockApprovals);
 
-        // 执行测试并打印响应
-        MvcResult result = mockMvc.perform(get("/api/approval/my-approvals")
+        mockMvc.perform(get("/api/approval/my-approvals")
                         .with(user(mockUser))
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON))
@@ -136,11 +124,7 @@ public class ApprovalFlowControllerTest {
                 .andExpect(jsonPath("$[0].reimbursementRequest.applicant.username").value("applicant"))
                 .andExpect(jsonPath("$[0].reimbursementRequest.applicant.realName").value("申请人"))
                 .andExpect(jsonPath("$[0].reimbursementRequest.project").exists())
-                .andExpect(jsonPath("$[0].reimbursementRequest.project.name").value("测试项目"))
-                .andReturn();
-
-        // 打印响应内容以便调试
-        System.out.println("Response Content: " + result.getResponse().getContentAsString());
+                .andExpect(jsonPath("$[0].reimbursementRequest.project.name").value("测试项目"));
     }
 
     @Test
@@ -185,5 +169,104 @@ public class ApprovalFlowControllerTest {
                 .andExpect(jsonPath("$[0].reimbursementRequest.title").value("办公用品报销"))
                 .andExpect(jsonPath("$[0].reimbursementRequest.totalAmount").value(500.00))
                 .andExpect(jsonPath("$[0].reimbursementRequest.applicant.username").value("applicant"));
+    }
+
+    @Test
+    @WithMockUser(username = "approver", roles = {"USER"})
+    public void testUpdateApprovalFlowStatus_validAndValidationErrorsAndAccessDenied() throws Exception {
+        ApprovalFlow pendingFlow = new ApprovalFlow();
+        pendingFlow.setId(10L);
+        pendingFlow.setStatus("PENDING");
+
+        ApprovalFlow approvedFlow = new ApprovalFlow();
+        approvedFlow.setId(10L);
+        approvedFlow.setStatus("APPROVED");
+
+        when(approvalFlowService.getApprovalFlowById(10L)).thenReturn(pendingFlow);
+        when(approvalFlowService.updateApprovalFlowStatus(10L, "APPROVED", "同意")).thenReturn(approvedFlow);
+
+        mockMvc.perform(put("/api/approval/10")
+                        .param("status", "APPROVED")
+                        .param("comment", "同意")
+                        .with(csrf()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(10))
+                .andExpect(jsonPath("$.status").value("APPROVED"));
+
+        mockMvc.perform(put("/api/approval/10")
+                        .param("status", "INVALID")
+                        .with(csrf()))
+                .andExpect(status().isBadRequest());
+
+        mockMvc.perform(put("/api/approval/10")
+                        .param("status", "APPROVED")
+                        .param("comment", "a".repeat(501))
+                        .with(csrf()))
+                .andExpect(status().isBadRequest());
+
+        ApprovalFlow finalizedFlow = new ApprovalFlow();
+        finalizedFlow.setId(11L);
+        finalizedFlow.setStatus("APPROVED");
+        when(approvalFlowService.getApprovalFlowById(11L)).thenReturn(finalizedFlow);
+
+        mockMvc.perform(put("/api/approval/11")
+                        .param("status", "REJECTED")
+                        .with(csrf()))
+                .andExpect(status().isBadRequest());
+
+        ApprovalFlow unassignedFlow = new ApprovalFlow();
+        unassignedFlow.setId(12L);
+        unassignedFlow.setStatus("PENDING");
+        when(approvalFlowService.getApprovalFlowById(12L)).thenReturn(unassignedFlow);
+        when(approvalFlowService.updateApprovalFlowStatus(12L, "APPROVED", null))
+                .thenThrow(new AccessDeniedException("只有当前审批人可以处理"));
+
+        mockMvc.perform(put("/api/approval/12")
+                        .param("status", "APPROVED")
+                        .with(csrf()))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    @WithMockUser(username = "approver", roles = {"USER"})
+    public void testBatchApproveAndBatchReject() throws Exception {
+        mockMvc.perform(post("/api/approval/batch-approve")
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("[]"))
+                .andExpect(status().isBadRequest());
+
+        mockMvc.perform(post("/api/approval/batch-reject")
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("[]"))
+                .andExpect(status().isBadRequest());
+        verifyNoInteractions(approvalFlowService);
+
+        when(approvalFlowService.batchUpdateApprovalStatus(List.of(1L, 2L), "APPROVED", "批量同意"))
+                .thenReturn(2);
+        when(approvalFlowService.batchUpdateApprovalStatus(List.of(3L, 4L), "REJECTED", "批量拒绝"))
+                .thenReturn(2);
+
+        mockMvc.perform(post("/api/approval/batch-approve")
+                        .param("comment", "批量同意")
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("[1, 2]"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.updatedCount").value(2));
+
+        mockMvc.perform(post("/api/approval/batch-reject")
+                        .param("comment", "批量拒绝")
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("[3, 4]"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.updatedCount").value(2));
+
+        verify(approvalFlowService).batchUpdateApprovalStatus(List.of(1L, 2L), "APPROVED", "批量同意");
+        verify(approvalFlowService).batchUpdateApprovalStatus(List.of(3L, 4L), "REJECTED", "批量拒绝");
     }
 }

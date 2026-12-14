@@ -1,221 +1,203 @@
 package com.example.simpleoa.service.impl;
 
+import com.example.simpleoa.dto.statistics.BudgetOverviewDTO;
+import com.example.simpleoa.dto.statistics.CategoryStatDTO;
+import com.example.simpleoa.dto.statistics.ReimbursementStatDTO;
+import com.example.simpleoa.model.BudgetExpense;
+import com.example.simpleoa.model.ReimbursementRequest;
+import com.example.simpleoa.model.ReimbursementStatus;
+import com.example.simpleoa.repository.BudgetExpenseRepository;
+import com.example.simpleoa.repository.BudgetRepository;
+import com.example.simpleoa.repository.ReimbursementRequestRepository;
 import net.jqwik.api.*;
 import net.jqwik.time.api.DateTimes;
+import org.mockito.Mockito;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
+import java.util.Collections;
 import java.util.Date;
 import java.util.List;
 import java.util.stream.Collectors;
 
-import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 /**
- * 时间范围筛选属性测试
+ * BudgetStatisticsServiceImpl 时间范围筛选属性测试
  * Feature: reimbursement-overview-statistics, Property 5: 时间范围筛选正确性
  * Validates: Requirements 7.1, 7.2
  */
 class TimeRangeFilterPropertyTest {
 
-    /**
-     * Property 5: 时间范围筛选正确性
-     * For any 时间范围筛选请求，返回的所有数据记录的日期应在指定的startDate和endDate范围内（包含边界）。
-     */
     @Property(tries = 100)
-    void timeRangeFilterCorrectness(
+    void categoryStatisticsIncludesExactAndInRangeExpensesAndExcludesOutside(
             @ForAll("dateRange") DateRange range,
-            @ForAll("dataRecords") List<DataRecord> records
+            @ForAll("candidateDates") List<Date> dates
     ) {
-        // 筛选在时间范围内的记录
-        List<DataRecord> filteredRecords = records.stream()
-                .filter(record -> isWithinRange(record.date, range.startDate, range.endDate))
+        List<BudgetExpense> expenses = dates.stream()
+                .map(d -> {
+                    BudgetExpense expense = new BudgetExpense();
+                    expense.setExpenseDate(d);
+                    expense.setExpenseType("差旅费");
+                    expense.setAmount(100.0);
+                    return expense;
+                })
                 .collect(Collectors.toList());
-        
-        // 验证所有筛选后的记录都在时间范围内
-        for (DataRecord record : filteredRecords) {
-            assertTrue(
-                    !record.date.before(range.startDate) && !record.date.after(range.endDate),
-                    String.format("记录日期 %s 应在范围 [%s, %s] 内",
-                            record.date, range.startDate, range.endDate)
-            );
-        }
-        
-        // 验证没有遗漏应该包含的记录
-        for (DataRecord record : records) {
-            boolean shouldBeIncluded = isWithinRange(record.date, range.startDate, range.endDate);
-            boolean isIncluded = filteredRecords.contains(record);
-            
-            assertEquals(shouldBeIncluded, isIncluded,
-                    String.format("记录日期 %s %s在范围内，但%s被包含",
-                            record.date,
-                            shouldBeIncluded ? "应该" : "不应该",
-                            isIncluded ? "却" : "没有"));
-        }
+
+        // 确保覆盖边界值 startDate 和 endDate
+        BudgetExpense startBoundary = new BudgetExpense();
+        startBoundary.setExpenseDate(range.startDate);
+        startBoundary.setExpenseType("差旅费");
+        startBoundary.setAmount(50.0);
+        expenses.add(startBoundary);
+
+        BudgetExpense endBoundary = new BudgetExpense();
+        endBoundary.setExpenseDate(range.endDate);
+        endBoundary.setExpenseType("差旅费");
+        endBoundary.setAmount(25.0);
+        expenses.add(endBoundary);
+
+        BudgetRepository budgetRepository = Mockito.mock(BudgetRepository.class);
+        BudgetExpenseRepository expenseRepository = Mockito.mock(BudgetExpenseRepository.class);
+        ReimbursementRequestRepository reimbursementRepository = Mockito.mock(ReimbursementRequestRepository.class);
+
+        when(expenseRepository.findAll()).thenReturn(expenses);
+
+        BudgetStatisticsServiceImpl service = new BudgetStatisticsServiceImpl(
+                budgetRepository, expenseRepository, reimbursementRepository);
+
+        List<CategoryStatDTO> stats = service.getStatisticsByCategory(null, range.startDate, range.endDate);
+
+        List<BudgetExpense> expectedInRange = expenses.stream()
+                .filter(e -> !e.getExpenseDate().before(range.startDate) && !e.getExpenseDate().after(range.endDate))
+                .collect(Collectors.toList());
+
+        BigDecimal expectedTotal = expectedInRange.stream()
+                .map(e -> BigDecimal.valueOf(e.getAmount()))
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+
+        assertEquals(1, stats.size());
+        assertEquals(expectedInRange.size(), stats.get(0).getCount());
+        assertEquals(0, expectedTotal.compareTo(stats.get(0).getTotalAmount()));
     }
 
-    /**
-     * Property 5 扩展: 边界值测试
-     * 验证边界日期（startDate和endDate）的记录应该被包含
-     */
     @Property(tries = 100)
-    void boundaryDatesAreIncluded(
+    void reimbursementStatisticsFiltersByCreateTimeInclusiveBoundaries(
+            @ForAll("dateRange") DateRange range,
+            @ForAll("candidateDates") List<Date> dates
+    ) {
+        List<ReimbursementRequest> requests = dates.stream()
+                .map(d -> reimbursementAt(toLocalDateTime(d), BigDecimal.valueOf(200), ReimbursementStatus.APPROVED))
+                .collect(Collectors.toList());
+
+        // 边界时间与范围外时间
+        requests.add(reimbursementAt(toLocalDateTime(range.startDate), BigDecimal.valueOf(300), ReimbursementStatus.APPROVED));
+        requests.add(reimbursementAt(toLocalDateTime(range.endDate), BigDecimal.valueOf(400), ReimbursementStatus.APPROVED));
+        requests.add(reimbursementAt(toLocalDateTime(range.startDate).minusMinutes(1), BigDecimal.valueOf(999), ReimbursementStatus.APPROVED));
+        requests.add(reimbursementAt(toLocalDateTime(range.endDate).plusMinutes(1), BigDecimal.valueOf(999), ReimbursementStatus.APPROVED));
+
+        BudgetRepository budgetRepository = Mockito.mock(BudgetRepository.class);
+        BudgetExpenseRepository expenseRepository = Mockito.mock(BudgetExpenseRepository.class);
+        ReimbursementRequestRepository reimbursementRepository = Mockito.mock(ReimbursementRequestRepository.class);
+
+        when(reimbursementRepository.findAll()).thenReturn(requests);
+
+        BudgetStatisticsServiceImpl service = new BudgetStatisticsServiceImpl(
+                budgetRepository, expenseRepository, reimbursementRepository);
+
+        ReimbursementStatDTO stat = service.getReimbursementStatistics(range.startDate, range.endDate);
+
+        LocalDateTime startLdt = toLocalDateTime(range.startDate);
+        LocalDateTime endLdt = toLocalDateTime(range.endDate);
+        List<ReimbursementRequest> expected = requests.stream()
+                .filter(r -> !r.getCreateTime().isBefore(startLdt) && !r.getCreateTime().isAfter(endLdt))
+                .collect(Collectors.toList());
+        BigDecimal expectedTotal = expected.stream()
+                .map(ReimbursementRequest::getTotalAmount)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+
+        assertEquals(expected.size(), stat.getTotalCount());
+        assertEquals(0, expectedTotal.compareTo(stat.getTotalAmount()));
+    }
+
+    @Property(tries = 100)
+    void budgetOverviewDelegatesDateRangeAndExcludesOutOfRangeReimbursements(
             @ForAll("dateRange") DateRange range
     ) {
-        // 创建边界日期的记录
-        DataRecord startRecord = new DataRecord(range.startDate);
-        DataRecord endRecord = new DataRecord(range.endDate);
-        
-        // 验证边界日期在范围内
-        assertTrue(isWithinRange(startRecord.date, range.startDate, range.endDate),
-                "开始日期应该在范围内");
-        assertTrue(isWithinRange(endRecord.date, range.startDate, range.endDate),
-                "结束日期应该在范围内");
+        ReimbursementRequest inRange = reimbursementAt(
+                toLocalDateTime(range.startDate), BigDecimal.valueOf(250), ReimbursementStatus.APPROVED);
+        ReimbursementRequest outOfRange = reimbursementAt(
+                toLocalDateTime(range.endDate).plusDays(1), BigDecimal.valueOf(1000), ReimbursementStatus.APPROVED);
+
+        BudgetRepository budgetRepository = Mockito.mock(BudgetRepository.class);
+        BudgetExpenseRepository expenseRepository = Mockito.mock(BudgetExpenseRepository.class);
+        ReimbursementRequestRepository reimbursementRepository = Mockito.mock(ReimbursementRequestRepository.class);
+
+        when(budgetRepository.findByStartDateBetweenOrEndDateBetween(
+                range.startDate, range.endDate, range.startDate, range.endDate))
+                .thenReturn(Collections.emptyList());
+        when(reimbursementRepository.findAll()).thenReturn(List.of(inRange, outOfRange));
+
+        BudgetStatisticsServiceImpl service = new BudgetStatisticsServiceImpl(
+                budgetRepository, expenseRepository, reimbursementRepository);
+
+        BudgetOverviewDTO overview = service.getBudgetOverview(range.startDate, range.endDate);
+
+        verify(budgetRepository).findByStartDateBetweenOrEndDateBetween(
+                range.startDate, range.endDate, range.startDate, range.endDate);
+        assertEquals(0, BigDecimal.valueOf(250).compareTo(overview.getTotalReimbursementAmount()));
     }
 
-    /**
-     * Property 5 扩展: 空范围测试
-     * 当startDate等于endDate时，只有该日期的记录应该被包含
-     */
-    @Property(tries = 100)
-    void singleDayRangeCorrectness(
-            @ForAll("singleDate") Date date,
-            @ForAll("dataRecords") List<DataRecord> records
-    ) {
-        // 筛选在单日范围内的记录
-        List<DataRecord> filteredRecords = records.stream()
-                .filter(record -> isWithinRange(record.date, date, date))
-                .collect(Collectors.toList());
-        
-        // 验证所有筛选后的记录都是该日期
-        for (DataRecord record : filteredRecords) {
-            assertEquals(0, compareDatesIgnoringTime(record.date, date),
-                    String.format("记录日期 %s 应该等于 %s", record.date, date));
-        }
+    private static ReimbursementRequest reimbursementAt(
+            LocalDateTime createTime, BigDecimal amount, ReimbursementStatus status) {
+        ReimbursementRequest req = new ReimbursementRequest();
+        req.setCreateTime(createTime);
+        req.setTotalAmount(amount);
+        req.setStatus(status);
+        return req;
     }
 
-    /**
-     * Property 5 扩展: 范围外记录不被包含
-     * 验证在范围外的记录不会被包含
-     */
-    @Property(tries = 100)
-    void recordsOutsideRangeAreExcluded(
-            @ForAll("dateRange") DateRange range,
-            @ForAll("dateOutsideRange") Date outsideDate
-    ) {
-        Assume.that(outsideDate.before(range.startDate) || outsideDate.after(range.endDate));
-        
-        DataRecord outsideRecord = new DataRecord(outsideDate);
-        
-        // 验证范围外的记录不在范围内
-        assertFalse(isWithinRange(outsideRecord.date, range.startDate, range.endDate),
-                String.format("日期 %s 不应该在范围 [%s, %s] 内",
-                        outsideDate, range.startDate, range.endDate));
+    private static LocalDateTime toLocalDateTime(Date date) {
+        return new java.sql.Timestamp(date.getTime()).toLocalDateTime();
     }
 
-    // ========== 辅助方法 ==========
-
-    /**
-     * 检查日期是否在范围内（包含边界）
-     */
-    private boolean isWithinRange(Date date, Date startDate, Date endDate) {
-        return !date.before(startDate) && !date.after(endDate);
-    }
-
-    /**
-     * 比较两个日期（忽略时间部分）
-     */
-    private int compareDatesIgnoringTime(Date date1, Date date2) {
-        LocalDateTime ldt1 = LocalDateTime.ofInstant(date1.toInstant(), ZoneId.systemDefault())
-                .toLocalDate().atStartOfDay();
-        LocalDateTime ldt2 = LocalDateTime.ofInstant(date2.toInstant(), ZoneId.systemDefault())
-                .toLocalDate().atStartOfDay();
-        return ldt1.compareTo(ldt2);
-    }
-
-    // ========== Arbitraries (数据生成器) ==========
-
-    /**
-     * 生成日期范围
-     */
     @Provide
     Arbitrary<DateRange> dateRange() {
         return Combinators.combine(
-                DateTimes.dateTimes().between(
-                        LocalDateTime.of(2020, 1, 1, 0, 0),
-                        LocalDateTime.of(2025, 12, 31, 23, 59)
-                ),
-                DateTimes.dateTimes().between(
-                        LocalDateTime.of(2020, 1, 1, 0, 0),
-                        LocalDateTime.of(2025, 12, 31, 23, 59)
-                )
+                minuteDateTime(2020, 2025),
+                minuteDateTime(2020, 2025)
         ).as((start, end) -> {
-            // 确保startDate <= endDate
             if (start.isAfter(end)) {
                 LocalDateTime temp = start;
                 start = end;
                 end = temp;
             }
-            return new DateRange(
-                    Date.from(start.atZone(ZoneId.systemDefault()).toInstant()),
-                    Date.from(end.atZone(ZoneId.systemDefault()).toInstant())
-            );
+            return new DateRange(toDate(start), toDate(end));
         });
     }
 
-    /**
-     * 生成单个日期
-     */
     @Provide
-    Arbitrary<Date> singleDate() {
-        return DateTimes.dateTimes()
-                .between(
-                        LocalDateTime.of(2020, 1, 1, 0, 0),
-                        LocalDateTime.of(2025, 12, 31, 23, 59)
-                )
-                .map(ldt -> Date.from(ldt.atZone(ZoneId.systemDefault()).toInstant()));
-    }
-
-    /**
-     * 生成数据记录列表
-     */
-    @Provide
-    Arbitrary<List<DataRecord>> dataRecords() {
-        return singleDate()
-                .map(DataRecord::new)
+    Arbitrary<List<Date>> candidateDates() {
+        return minuteDateTime(2018, 2027)
+                .map(TimeRangeFilterPropertyTest::toDate)
                 .list()
                 .ofMinSize(0)
-                .ofMaxSize(50);
+                .ofMaxSize(30);
     }
 
-    /**
-     * 生成范围外的日期
-     */
-    @Provide
-    Arbitrary<Date> dateOutsideRange() {
-        return Arbitraries.oneOf(
-                // 早于2020年的日期
-                DateTimes.dateTimes()
-                        .between(
-                                LocalDateTime.of(2015, 1, 1, 0, 0),
-                                LocalDateTime.of(2019, 12, 31, 23, 59)
-                        )
-                        .map(ldt -> Date.from(ldt.atZone(ZoneId.systemDefault()).toInstant())),
-                // 晚于2025年的日期
-                DateTimes.dateTimes()
-                        .between(
-                                LocalDateTime.of(2026, 1, 1, 0, 0),
-                                LocalDateTime.of(2030, 12, 31, 23, 59)
-                        )
-                        .map(ldt -> Date.from(ldt.atZone(ZoneId.systemDefault()).toInstant()))
-        );
+    private static Arbitrary<LocalDateTime> minuteDateTime(int minYear, int maxYear) {
+        return DateTimes.dateTimes()
+                .between(LocalDateTime.of(minYear, 1, 1, 0, 0), LocalDateTime.of(maxYear, 12, 31, 23, 59))
+                .map(dt -> dt.withSecond(0).withNano(0));
     }
 
-    // ========== 辅助数据类 ==========
+    private static Date toDate(LocalDateTime ldt) {
+        return Date.from(ldt.atZone(ZoneId.systemDefault()).toInstant());
+    }
 
-    /**
-     * 日期范围
-     */
     private static class DateRange {
         final Date startDate;
         final Date endDate;
@@ -223,30 +205,6 @@ class TimeRangeFilterPropertyTest {
         DateRange(Date startDate, Date endDate) {
             this.startDate = startDate;
             this.endDate = endDate;
-        }
-    }
-
-    /**
-     * 数据记录（用于测试）
-     */
-    private static class DataRecord {
-        final Date date;
-
-        DataRecord(Date date) {
-            this.date = date;
-        }
-
-        @Override
-        public boolean equals(Object o) {
-            if (this == o) return true;
-            if (o == null || getClass() != o.getClass()) return false;
-            DataRecord that = (DataRecord) o;
-            return date.equals(that.date);
-        }
-
-        @Override
-        public int hashCode() {
-            return date.hashCode();
         }
     }
 }

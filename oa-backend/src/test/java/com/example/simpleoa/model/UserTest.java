@@ -172,4 +172,41 @@ class UserTest {
         assertEquals(1, authorities.size(), "Should have one authority from the role that has permissions.");
         assertTrue(authorities.contains(new SimpleGrantedAuthority("ACCESS_SYSTEM")), "Should contain ACCESS_SYSTEM authority.");
     }
+
+    @Test
+    void getAuthorities_prefixedRoleName_shouldNotDoublePrefix() {
+        User user = new User();
+        Role role = new Role();
+        role.setName("ROLE_MANAGER");
+        user.setRoles(Collections.singletonList(role));
+
+        Collection<? extends GrantedAuthority> authorities = user.getAuthorities();
+        assertEquals(1, authorities.size());
+        assertTrue(authorities.contains(new SimpleGrantedAuthority("ROLE_MANAGER")));
+        assertFalse(authorities.contains(new SimpleGrantedAuthority("ROLE_ROLE_MANAGER")));
+    }
+
+    @Test
+    void getAuthorities_nullRolesOrNullEntries_shouldReturnSafelyWithoutNpe() {
+        User userWithNullRoles = new User();
+        userWithNullRoles.setRoles(null);
+        assertTrue(userWithNullRoles.getAuthorities().isEmpty());
+
+        User userWithNullEntries = new User();
+        Role roleWithNullPermission = new Role();
+        roleWithNullPermission.setName("USER");
+        Permission validPermission = new Permission();
+        validPermission.setName("LEAVE_APPLY");
+        Set<Permission> perms = new HashSet<>();
+        perms.add(null);
+        perms.add(validPermission);
+        roleWithNullPermission.setPermissions(perms);
+
+        userWithNullEntries.setRoles(Arrays.asList(null, roleWithNullPermission));
+
+        Collection<? extends GrantedAuthority> authorities = userWithNullEntries.getAuthorities();
+        assertEquals(2, authorities.size());
+        assertTrue(authorities.contains(new SimpleGrantedAuthority("ROLE_USER")));
+        assertTrue(authorities.contains(new SimpleGrantedAuthority("LEAVE_APPLY")));
+    }
 }

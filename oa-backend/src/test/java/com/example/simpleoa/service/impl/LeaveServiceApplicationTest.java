@@ -185,6 +185,222 @@ class LeaveServiceApplicationTest {
                 flow.getApprover().getId().equals(2L) && "PENDING".equals(flow.getStatus())));
     }
 
+    @Test
+    void applicationRejectsInsufficientBalanceWithoutSaving() {
+        User applicant = user(1L, "staff", "R&D");
+        authenticate(applicant);
+        when(workdayService.isWorkday(any(LocalDate.class))).thenReturn(true);
+        when(userRepository.findById(1L)).thenReturn(Optional.of(applicant));
+        when(leaveBalanceRepository.findByUserIdAndYearAndLeaveType(eq(1L), eq(2026), any()))
+                .thenAnswer(call -> {
+                    LeaveBalance low = balance(1L, 2026, call.getArgument(2));
+                    low.setTotalDays(1);
+                    low.setRemainingDays(1);
+                    return Optional.of(low);
+                });
+        when(leaveBalanceRepository.getRemainingDays(1L, 2026, LeaveType.ANNUAL_LEAVE)).thenReturn(1);
+
+        LeaveRequest request = new LeaveRequest();
+        request.setLeaveType(LeaveType.ANNUAL_LEAVE);
+        request.setStartDate(LocalDateTime.of(2026, 6, 1, 9, 0));
+        request.setEndDate(LocalDateTime.of(2026, 6, 2, 18, 0));
+        request.setReason("年假出游");
+
+        assertThrows(IllegalArgumentException.class, () -> service.applyLeave(request));
+        verify(leaveRepository, never()).save(any());
+        verify(approvalFlowRepository, never()).save(any());
+    }
+
+    @Test
+    void applicationRejectsOverlappingApprovedLeaveWithoutSaving() {
+        User applicant = user(1L, "staff", "R&D");
+        authenticate(applicant);
+        stubQuotaBalances(1L, 2026);
+        when(workdayService.isWorkday(any(LocalDate.class))).thenReturn(true);
+
+        LeaveRequest existing = new LeaveRequest();
+        existing.setId(99L);
+        existing.setApplicant(applicant);
+        existing.setStatus(LeaveStatus.APPROVED);
+        when(leaveRepository.findOverlappingLeaves(any(), any(), eq(LeaveStatus.APPROVED)))
+                .thenReturn(List.of(existing));
+
+        LeaveRequest request = new LeaveRequest();
+        request.setLeaveType(LeaveType.ANNUAL_LEAVE);
+        request.setStartDate(LocalDateTime.of(2026, 6, 1, 9, 0));
+        request.setEndDate(LocalDateTime.of(2026, 6, 1, 18, 0));
+        request.setReason("重复请假");
+
+        assertThrows(IllegalArgumentException.class, () -> service.applyLeave(request));
+        verify(leaveRepository, never()).save(any());
+        verify(approvalFlowRepository, never()).save(any());
+    }
+
+    @Test
+    void nonQuotaMarriageLeaveAllowsCrossYearApplication() {
+        User applicant = user(1L, "staff", "R&D");
+        User manager = user(2L, "manager", "R&D");
+        authenticate(applicant);
+        when(workdayService.isWorkday(any(LocalDate.class))).thenReturn(true);
+        when(userRepository.findById(1L)).thenReturn(Optional.of(applicant));
+        when(leaveBalanceRepository.findByUserIdAndYearAndLeaveType(eq(1L), eq(2026), any()))
+                .thenAnswer(call -> Optional.of(balance(1L, 2026, call.getArgument(2))));
+        when(leaveRepository.findOverlappingLeaves(any(), any(), eq(LeaveStatus.APPROVED))).thenReturn(List.of());
+        when(userRepository.findByDepartmentAndRoles_Name("R&D", "ROLE_MANAGER")).thenReturn(List.of(manager));
+        when(leaveRepository.save(any(LeaveRequest.class))).thenAnswer(call -> call.getArgument(0));
+        when(approvalFlowRepository.save(any(ApprovalFlow.class))).thenAnswer(call -> call.getArgument(0));
+
+        LeaveRequest request = new LeaveRequest();
+        request.setLeaveType(LeaveType.MARRIAGE_LEAVE);
+        request.setStartDate(LocalDateTime.of(2026, 12, 31, 9, 0));
+        request.setEndDate(LocalDateTime.of(2027, 1, 1, 18, 0));
+        request.setReason("跨年婚假");
+
+        LeaveRequest created = service.applyLeave(request);
+
+        assertEquals(LeaveStatus.PENDING_MANAGER_APPROVAL, created.getStatus());
+        assertEquals(2.0, created.getLeaveDays());
+    }
+
+    @Test
+    void updateLeaveAllowsOwnerDraftAndRejectsNonOwnerOrNonDraft() {
+        User owner = user(1L, "staff", "R&D");
+        User other = user(2L, "other", "R&D");
+
+        LeaveRequest draft = new LeaveRequest();
+        draft.setId(50L);
+        draft.setApplicant(owner);
+        draft.setStatus(LeaveStatus.DRAFT);
+
+        LeaveRequest updatePayload = new LeaveRequest();
+        updatePayload.setId(50L);
+        updatePayload.setLeaveType(LeaveType.SICK_LEAVE);
+        updatePayload.setStartDate(LocalDateTime.of(2026, 7, 1, 9, 0));
+        updatePayload.setEndDate(LocalDateTime.of(2026, 7, 2, 18, 0));
+        updatePayload.setReason("调整请假日期");
+
+        authenticate(owner);
+        when(leaveRepository.findByIdForUpdate(50L)).thenReturn(Optional.of(draft));
+        when(workdayService.isWorkday(any(LocalDate.class))).thenReturn(true);
+        when(leaveRepository.findOverlappingLeaves(any(), any(), eq(LeaveStatus.APPROVED))).thenReturn(List.of());
+        when(leaveRepository.save(any(LeaveRequest.class))).thenAnswer(call -> call.getArgument(0));
+
+        LeaveRequest updated = service.updateLeave(updatePayload);
+        assertEquals(LeaveType.SICK_LEAVE, updated.getLeaveType());
+        assertEquals(2.0, updated.getLeaveDays());
+
+        authenticate(other);
+        assertThrows(org.springframework.security.access.AccessDeniedException.class,
+                () -> service.updateLeave(updatePayload));
+
+        authenticate(owner);
+        draft.setStatus(LeaveStatus.PENDING_MANAGER_APPROVAL);
+        assertThrows(IllegalStateException.class, () -> service.updateLeave(updatePayload));
+    }
+
+    @Test
+    void cancelLeaveUpdatesFlowAndLeaveStatusAndEnforcesOwnerAndPendingState() {
+        User owner = user(1L, "staff", "R&D");
+        User other = user(2L, "other", "R&D");
+
+        LeaveRequest pendingLeave = new LeaveRequest();
+        pendingLeave.setId(60L);
+        pendingLeave.setApplicant(owner);
+        pendingLeave.setStatus(LeaveStatus.PENDING_MANAGER_APPROVAL);
+
+        ApprovalFlow pendingFlow = new ApprovalFlow();
+        pendingFlow.setId(600L);
+        pendingFlow.setLeaveRequest(pendingLeave);
+        pendingFlow.setStatus("PENDING");
+
+        when(approvalFlowRepository.findPendingByLeaveRequestIdForUpdate(60L)).thenReturn(List.of(pendingFlow));
+        when(leaveRepository.findByIdForUpdate(60L)).thenReturn(Optional.of(pendingLeave));
+        when(approvalFlowRepository.save(any(ApprovalFlow.class))).thenAnswer(call -> call.getArgument(0));
+        when(leaveRepository.save(any(LeaveRequest.class))).thenAnswer(call -> call.getArgument(0));
+
+        authenticate(other);
+        assertThrows(org.springframework.security.access.AccessDeniedException.class,
+                () -> service.cancelLeave(60L));
+
+        authenticate(owner);
+        LeaveRequest cancelled = service.cancelLeave(60L);
+        assertEquals(LeaveStatus.CANCELLED, cancelled.getStatus());
+        assertEquals("CANCELLED", pendingFlow.getStatus());
+
+        pendingLeave.setStatus(LeaveStatus.APPROVED);
+        assertThrows(IllegalStateException.class, () -> service.cancelLeave(60L));
+    }
+
+    @Test
+    void balancePersonalStatsAndExportEnforceAccessControlAndReturnData() {
+        User staff = user(1L, "staff", "R&D");
+        User hr = user(3L, "hr", "HR");
+        com.example.simpleoa.model.Role hrRole = new com.example.simpleoa.model.Role();
+        hrRole.setName("ROLE_HR");
+        hr.setRoles(List.of(hrRole));
+
+        authenticate(staff);
+        assertThrows(org.springframework.security.access.AccessDeniedException.class,
+                () -> service.getUserLeaveBalance(2L, 2026));
+        assertThrows(org.springframework.security.access.AccessDeniedException.class,
+                () -> service.getPersonalStatistics(2L, 2026));
+        assertThrows(org.springframework.security.access.AccessDeniedException.class,
+                () -> service.exportLeaveRecords(2L, "2026-06-01", "2026-06-30"));
+
+        authenticate(hr);
+        when(userRepository.findById(2L)).thenReturn(Optional.of(user(2L, "dev", "R&D")));
+        when(leaveBalanceRepository.findByUserIdAndYearAndLeaveType(eq(2L), eq(2026), any()))
+                .thenAnswer(call -> Optional.of(balance(2L, 2026, call.getArgument(2))));
+        when(leaveBalanceRepository.findByUserIdAndYear(2L, 2026))
+                .thenReturn(List.of(balance(2L, 2026, LeaveType.ANNUAL_LEAVE)));
+
+        assertEquals(1, service.getUserLeaveBalance(2L, 2026).size());
+        assertEquals(2026, service.getPersonalStatistics(2L, 2026).get("year"));
+
+        LeaveRequest record = new LeaveRequest();
+        record.setLeaveType(LeaveType.ANNUAL_LEAVE);
+        record.setCreateTime(LocalDateTime.of(2026, 6, 1, 8, 30));
+        record.setStartDate(LocalDateTime.of(2026, 6, 2, 9, 0));
+        record.setEndDate(LocalDateTime.of(2026, 6, 2, 18, 0));
+        record.setLeaveDays(1.0);
+        record.setReason("测试导出");
+        record.setStatus(LeaveStatus.APPROVED);
+        when(leaveRepository.findByApplicantIdAndDateRange(eq(2L), any(), any())).thenReturn(List.of(record));
+
+        byte[] xlsx = service.exportLeaveRecords(2L, "2026-06-01", "2026-06-30");
+        assertTrue(xlsx.length > 0);
+    }
+
+    @Test
+    void getLeaveStatisticsParsesSupportedDateFormatsAndAggregatesSummary() {
+        User staff = user(1L, "staff", "R&D");
+        authenticate(staff);
+
+        LeaveRequest r1 = new LeaveRequest();
+        r1.setLeaveType(LeaveType.ANNUAL_LEAVE);
+        r1.setLeaveDays(2.0);
+        r1.setStatus(LeaveStatus.APPROVED);
+
+        LeaveRequest r2 = new LeaveRequest();
+        r2.setLeaveType(LeaveType.SICK_LEAVE);
+        r2.setLeaveDays(1.0);
+        r2.setStatus(LeaveStatus.PENDING_HR_APPROVAL);
+
+        when(leaveRepository.findByApplicantIdAndDateRange(eq(1L), any(), any())).thenReturn(List.of(r1, r2));
+
+        java.util.Map<String, Object> monthStats = service.getLeaveStatistics("2026-06", "2026-07");
+        @SuppressWarnings("unchecked")
+        java.util.Map<String, Object> summary = (java.util.Map<String, Object>) monthStats.get("summary");
+        assertEquals(2, summary.get("totalCount"));
+        assertEquals(3.0, summary.get("totalDays"));
+        assertEquals(1L, summary.get("approvedCount"));
+        assertEquals(1L, summary.get("pendingCount"));
+
+        service.getLeaveStatistics("2026-06-01", "2026-06-30");
+        service.getLeaveStatistics("2026-06-01 09:00", "2026-06-30 18:00");
+        verify(leaveRepository, times(3)).findByApplicantIdAndDateRange(eq(1L), any(), any());
+    }
+
     private void stubQuotaBalances(Long userId, int year) {
         when(userRepository.findById(userId)).thenReturn(Optional.of(user(userId, "staff", "R&D")));
         when(leaveBalanceRepository.findByUserIdAndYearAndLeaveType(eq(userId), eq(year), any()))

@@ -31,6 +31,7 @@ import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
@@ -209,6 +210,140 @@ class ApprovalFlowLeaveWorkflowTest {
         assertThrows(IllegalStateException.class,
                 () -> service.batchUpdateApprovalStatus(List.of(12L), "APPROVED", null));
         verify(leaveBalanceRepository, never()).save(any());
+    }
+
+    @Test
+    void managerAndHrRejectionSetsRejectedWithoutNextFlowOrBalanceDebit() {
+        User applicant = user(1L);
+        User manager = user(2L);
+        User hr = user(3L);
+
+        authenticate(manager);
+        LeaveRequest managerStageLeave = leave(applicant, LeaveStatus.PENDING_MANAGER_APPROVAL);
+        ApprovalFlow managerFlow = flow(14L, managerStageLeave, manager);
+        when(approvalFlowRepository.findByIdForUpdate(14L)).thenReturn(Optional.of(managerFlow));
+        when(approvalFlowRepository.findPendingByLeaveRequestIdForUpdate(20L)).thenReturn(List.of(managerFlow));
+        when(leaveRepository.findByIdForUpdate(20L)).thenReturn(Optional.of(managerStageLeave));
+        when(leaveRepository.save(any(LeaveRequest.class))).thenAnswer(call -> call.getArgument(0));
+        when(approvalFlowRepository.save(any(ApprovalFlow.class))).thenAnswer(call -> call.getArgument(0));
+
+        service.updateApprovalFlowStatus(14L, "REJECTED", "经理不同意");
+        assertEquals(LeaveStatus.REJECTED, managerStageLeave.getStatus());
+        assertEquals("REJECTED", managerFlow.getStatus());
+
+        authenticate(hr);
+        LeaveRequest hrStageLeave = leave(applicant, LeaveStatus.PENDING_HR_APPROVAL);
+        ApprovalFlow hrFlow = flow(15L, hrStageLeave, hr);
+        when(approvalFlowRepository.findByIdForUpdate(15L)).thenReturn(Optional.of(hrFlow));
+        when(approvalFlowRepository.findPendingByLeaveRequestIdForUpdate(20L)).thenReturn(List.of(hrFlow));
+        when(leaveRepository.findByIdForUpdate(20L)).thenReturn(Optional.of(hrStageLeave));
+
+        service.updateApprovalFlowStatus(15L, "REJECTED", "人事不同意");
+        assertEquals(LeaveStatus.REJECTED, hrStageLeave.getStatus());
+        assertEquals("REJECTED", hrFlow.getStatus());
+
+        verify(approvalFlowRepository, times(2)).save(any(ApprovalFlow.class));
+        verifyNoInteractions(leaveBalanceRepository);
+    }
+
+    @Test
+    void managerApprovalFailsClosedWhenNoEligibleActiveHrApproverExists() {
+        User applicant = user(1L);
+        User manager = user(2L);
+        authenticate(manager);
+
+        User disabledHr = user(10L);
+        disabledHr.setEnabled(0);
+        User resignedHr = user(11L);
+        resignedHr.setPersonnelStatus(PersonnelStatus.RESIGNED);
+        User selfHr = applicant;
+        User sameManagerHr = manager;
+
+        LeaveRequest leave = leave(applicant, LeaveStatus.PENDING_MANAGER_APPROVAL);
+        ApprovalFlow flow = flow(16L, leave, manager);
+        when(approvalFlowRepository.findByIdForUpdate(16L)).thenReturn(Optional.of(flow));
+        when(approvalFlowRepository.findPendingByLeaveRequestIdForUpdate(20L)).thenReturn(List.of(flow));
+        when(leaveRepository.findByIdForUpdate(20L)).thenReturn(Optional.of(leave));
+        when(userRepository.findByRoles_Name("ROLE_HR_MANAGER"))
+                .thenReturn(List.of(disabledHr, resignedHr, selfHr, sameManagerHr));
+        when(userRepository.findByRoles_Name("HR_MANAGER")).thenReturn(List.of());
+        when(userRepository.findByRoles_Name("ROLE_HR")).thenReturn(List.of());
+        when(userRepository.findByRoles_Name("HR")).thenReturn(List.of());
+
+        assertThrows(IllegalStateException.class,
+                () -> service.updateApprovalFlowStatus(16L, "APPROVED", "经理同意"));
+        assertEquals(LeaveStatus.PENDING_MANAGER_APPROVAL, leave.getStatus());
+        verify(leaveRepository, never()).save(any());
+        verify(approvalFlowRepository, never()).save(any());
+    }
+
+    @Test
+    void hrFinalApprovalRejectsOverlappingApprovedLeaveWithoutDebitingBalance() {
+        User applicant = user(1L);
+        User hr = user(3L);
+        authenticate(hr);
+
+        LeaveRequest leave = leave(applicant, LeaveStatus.PENDING_HR_APPROVAL);
+        leave.setLeaveType(LeaveType.ANNUAL_LEAVE);
+        leave.setLeaveDays(2.0);
+        ApprovalFlow flow = flow(17L, leave, hr);
+
+        LeaveRequest overlapping = leave(applicant, LeaveStatus.APPROVED);
+        overlapping.setId(99L);
+
+        when(approvalFlowRepository.findByIdForUpdate(17L)).thenReturn(Optional.of(flow));
+        when(approvalFlowRepository.findPendingByLeaveRequestIdForUpdate(20L)).thenReturn(List.of(flow));
+        when(leaveRepository.findByIdForUpdate(20L)).thenReturn(Optional.of(leave));
+        when(userRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(applicant));
+        when(leaveRepository.findOverlappingLeaves(any(), any(), eq(LeaveStatus.APPROVED)))
+                .thenReturn(List.of(overlapping));
+
+        assertThrows(IllegalStateException.class,
+                () -> service.updateApprovalFlowStatus(17L, "APPROVED", "同意"));
+        verifyNoInteractions(leaveBalanceRepository);
+        verify(leaveRepository, never()).save(any());
+    }
+
+    @Test
+    void hrFinalApprovalApprovesNonQuotaMarriageLeaveWithoutTouchingBalance() {
+        User applicant = user(1L);
+        User hr = user(3L);
+        authenticate(hr);
+
+        LeaveRequest leave = leave(applicant, LeaveStatus.PENDING_HR_APPROVAL);
+        leave.setLeaveType(LeaveType.MARRIAGE_LEAVE);
+        leave.setLeaveDays(3.0);
+        ApprovalFlow flow = flow(18L, leave, hr);
+
+        when(approvalFlowRepository.findByIdForUpdate(18L)).thenReturn(Optional.of(flow));
+        when(approvalFlowRepository.findPendingByLeaveRequestIdForUpdate(20L)).thenReturn(List.of(flow));
+        when(leaveRepository.findByIdForUpdate(20L)).thenReturn(Optional.of(leave));
+        when(userRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(applicant));
+        when(leaveRepository.findOverlappingLeaves(any(), any(), eq(LeaveStatus.APPROVED))).thenReturn(List.of());
+        when(leaveRepository.save(any(LeaveRequest.class))).thenAnswer(call -> call.getArgument(0));
+        when(approvalFlowRepository.save(any(ApprovalFlow.class))).thenAnswer(call -> call.getArgument(0));
+
+        service.updateApprovalFlowStatus(18L, "APPROVED", "恭喜");
+        assertEquals(LeaveStatus.APPROVED, leave.getStatus());
+        assertEquals("APPROVED", flow.getStatus());
+        verifyNoInteractions(leaveBalanceRepository);
+    }
+
+    @Test
+    void leaveFlowRejectsInvalidApprovalStatus() {
+        User applicant = user(1L);
+        User manager = user(2L);
+        authenticate(manager);
+
+        LeaveRequest leave = leave(applicant, LeaveStatus.PENDING_MANAGER_APPROVAL);
+        ApprovalFlow flow = flow(19L, leave, manager);
+        when(approvalFlowRepository.findByIdForUpdate(19L)).thenReturn(Optional.of(flow));
+
+        assertThrows(IllegalArgumentException.class,
+                () -> service.updateApprovalFlowStatus(19L, "PENDING", "无效状态"));
+        assertThrows(IllegalArgumentException.class,
+                () -> service.updateApprovalFlowStatus(19L, "UNKNOWN", "无效状态"));
+        verify(approvalFlowRepository, never()).save(any());
     }
 
     private static LeaveRequest leave(User applicant, LeaveStatus status) {

@@ -167,6 +167,11 @@
               <template #leaveTitle="{ row }">
                 {{ getApprovalTitle(row) }}
               </template>
+              <template #leaveProject="{ row }">
+                <template v-if="row.leaveRequest">
+                  {{ row.leaveRequest.projectName || row.leaveRequest.project?.name || '无关联项目' }}
+                </template>
+              </template>
               <template #leaveType="{ row }">
                 <template v-if="row.leaveRequest">
                   {{ formatLeaveType(row.leaveRequest.leaveType) }}
@@ -440,6 +445,7 @@ const worktimeColumns = [
 
 const leaveColumns = [
   { prop: 'title', label: '审批标题', minWidth: 180, slot: 'leaveTitle' },
+  { prop: 'projectName', label: '关联项目', minWidth: 140, slot: 'leaveProject' },
   { prop: 'leaveType', label: '请假类型', width: 100, slot: 'leaveType' },
   { prop: 'startDate', label: '开始日期', width: 100, slot: 'leaveStartDate' },
   { prop: 'endDate', label: '结束日期', width: 100, slot: 'leaveEndDate' },
@@ -673,9 +679,13 @@ const closeDetailDialog = () => {
 const handleApprove = async (approval) => {
   try {
     if (approval.requestType === 'LEAVE' && approval.leaveRequest?.id) {
-      await api.post(`/api/leave/approve/${approval.leaveRequest.id}`)
+      await api.post(`/api/leave/approve/${approval.leaveRequest.id}`, null, {
+        skipGlobalErrorHandler: true
+      })
     } else {
-      await api.put(`/api/approval/${approval.id}?status=APPROVED`)
+      await api.put(`/api/approval/${approval.id}?status=APPROVED`, null, {
+        skipGlobalErrorHandler: true
+      })
     }
 
     // 如果是工时审批，同时更新工时记录状态
@@ -693,7 +703,9 @@ const handleApprove = async (approval) => {
     ElMessage.success('已通过审批')
   } catch (error) {
     console.error('审批操作失败:', error)
-    ElMessage.error('操作失败: ' + error.message)
+    ElMessage.error(
+      '操作失败: ' + (error.response?.data?.message || error.response?.data?.error || error.message)
+    )
   }
 }
 
@@ -714,9 +726,14 @@ const handleReject = async (approval) => {
     })
 
     if (approval.requestType === 'LEAVE' && approval.leaveRequest?.id) {
-      await api.post(`/api/leave/reject/${approval.leaveRequest.id}`, null, { params: { comment } })
+      await api.post(`/api/leave/reject/${approval.leaveRequest.id}`, null, {
+        params: { comment },
+        skipGlobalErrorHandler: true
+      })
     } else {
-      await api.put(`/api/approval/${approval.id}?status=REJECTED&comment=${encodeURIComponent(comment)}`)
+      await api.put(`/api/approval/${approval.id}?status=REJECTED&comment=${encodeURIComponent(comment)}`, null, {
+        skipGlobalErrorHandler: true
+      })
     }
 
     // 刷新审批列表
@@ -725,7 +742,9 @@ const handleReject = async (approval) => {
   } catch (error) {
     if (error !== 'cancel') {
       console.error('审批操作失败:', error)
-      ElMessage.error('操作失败: ' + (error.response?.data?.message || error.message))
+      ElMessage.error(
+        '操作失败: ' + (error.response?.data?.message || error.response?.data?.error || error.message)
+      )
     }
   }
 }
@@ -755,7 +774,9 @@ const handleReturn = async (approval) => {
     const returnComment = `RETURN:${comment}`
 
     // 更新审批流程状态
-    await api.put(`/api/approval/${approval.id}?status=REJECTED&comment=${encodeURIComponent(returnComment)}`)
+    await api.put(`/api/approval/${approval.id}?status=REJECTED&comment=${encodeURIComponent(returnComment)}`, null, {
+      skipGlobalErrorHandler: true
+    })
 
     // 刷新审批列表
     await fetchApprovals()
@@ -763,7 +784,9 @@ const handleReturn = async (approval) => {
   } catch (error) {
     if (error !== 'cancel') {
       console.error('审批操作失败:', error)
-      ElMessage.error('操作失败: ' + (error.response?.data?.message || error.message))
+      ElMessage.error(
+        '操作失败: ' + (error.response?.data?.message || error.response?.data?.error || error.message)
+      )
     }
   }
 }
@@ -861,7 +884,7 @@ const handleSelectionChange = (selection) => {
 const isApprovalActionable = (row) => {
   if (row.status !== 'PENDING') return false
   if (row.requestType === 'LEAVE' || row.leaveRequest) {
-    return ['PENDING_MANAGER_APPROVAL', 'PENDING_HR_APPROVAL'].includes(row.leaveRequest?.status)
+    return ['PENDING_MANAGER_APPROVAL', 'PENDING_LEADER_APPROVAL', 'PENDING_HR_APPROVAL'].includes(row.leaveRequest?.status)
   }
   return true
 }

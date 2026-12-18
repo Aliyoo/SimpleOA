@@ -18,6 +18,11 @@
               <el-option label="其他" value="OTHER"></el-option>
             </el-select>
           </el-form-item>
+          <el-form-item label="关联项目" prop="projectId">
+            <el-select v-model="leaveForm.projectId" placeholder="可选，请选择关联项目" clearable filterable>
+              <el-option v-for="project in projectList" :key="project.id" :label="project.name" :value="project.id" />
+            </el-select>
+          </el-form-item>
           <el-form-item label="开始时间" prop="startDate">
             <el-date-picker v-model="leaveForm.startDate" type="datetime" value-format="YYYY-MM-DD HH:mm" format="YYYY-MM-DD HH:mm" placeholder="选择开始时间"> </el-date-picker>
           </el-form-item>
@@ -38,18 +43,32 @@
 </template>
 
 <script setup>
-import { ref } from 'vue'
+import { onMounted, ref } from 'vue'
 import api from '../utils/axios.js'
 import { ElMessage } from 'element-plus'
 
 const formRef = ref(null)
+const projectList = ref([])
 
 const leaveForm = ref({
   leaveType: '',
+  projectId: null,
   startDate: '',
   endDate: '',
   reason: ''
 })
+
+const fetchProjects = async () => {
+  try {
+    const response = await api.get('/api/projects')
+    const data = response.data?.content || response.data?.data || response.data
+    projectList.value = Array.isArray(data) ? data : []
+  } catch {
+    projectList.value = []
+  }
+}
+
+onMounted(fetchProjects)
 
 const rules = {
   leaveType: [{ required: true, message: '请选择请假类型', trigger: 'change' }],
@@ -78,6 +97,7 @@ const submitForm = async () => {
 const resetForm = () => {
   leaveForm.value = {
     leaveType: '',
+    projectId: null,
     startDate: '',
     endDate: '',
     reason: ''

@@ -108,7 +108,7 @@ const getStatusTagType = (status) => props.requestType === 'LEAVE' ? (status ===
 const canAct = (approval) => {
   if (approval.status !== 'PENDING') return false
   if (props.requestType === 'LEAVE') {
-    return ['PENDING_MANAGER_APPROVAL', 'PENDING_HR_APPROVAL'].includes(approval.leaveRequest?.status)
+    return ['PENDING_MANAGER_APPROVAL', 'PENDING_LEADER_APPROVAL', 'PENDING_HR_APPROVAL'].includes(approval.leaveRequest?.status)
   }
   return true
 }
@@ -126,6 +126,7 @@ const getDetails = (approval) => {
   }
   if (approval.leaveRequest)
     return [
+      { label: '关联项目', value: approval.leaveRequest.projectName || approval.leaveRequest.project?.name || '无关联项目' },
       { label: '请假类型', value: formatLeaveType(approval.leaveRequest.leaveType) },
       { label: '原因', value: approval.leaveRequest.reason },
       { label: '请假天数', value: approval.leaveRequest.leaveDays },

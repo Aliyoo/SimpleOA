@@ -84,6 +84,7 @@ describe('Leave views integration contracts', () => {
     })
     expect(invalidWrapper.vm.leaveForm).toEqual({
       leaveType: '',
+      projectId: null,
       startDate: '',
       endDate: '',
       reason: ''
@@ -98,6 +99,7 @@ describe('Leave views integration contracts', () => {
       global: { stubs: baseStubs(() => Promise.resolve(true)) }
     })
     validWrapper.vm.leaveForm.leaveType = 'ANNUAL_LEAVE'
+    validWrapper.vm.leaveForm.projectId = 12
     validWrapper.vm.leaveForm.startDate = '2026-06-01 09:00'
     validWrapper.vm.leaveForm.endDate = '2026-06-02 18:00'
     validWrapper.vm.leaveForm.reason = '年假休整'
@@ -105,12 +107,14 @@ describe('Leave views integration contracts', () => {
     await validWrapper.vm.submitForm()
     expect(api.post).toHaveBeenCalledWith('/api/leave/apply', {
       leaveType: 'ANNUAL_LEAVE',
+      projectId: 12,
       startDate: '2026-06-01 09:00',
       endDate: '2026-06-02 18:00',
       reason: '年假休整'
     })
     expect(successSpy).toHaveBeenCalledWith('请假申请提交成功')
     expect(validWrapper.vm.leaveForm.leaveType).toBe('')
+    expect(validWrapper.vm.leaveForm.projectId).toBeNull()
     expect(validWrapper.vm.leaveForm.reason).toBe('')
 
     // 3. 后端返回 error 字段时展示具体错误信息
@@ -148,6 +152,7 @@ describe('Leave views integration contracts', () => {
     })
     Object.assign(createWrapper.vm.form, {
       leaveType: 'SICK_LEAVE',
+      projectId: 18,
       startDate: '2026-07-01 09:00',
       endDate: '2026-07-01 18:00',
       reason: '身体不适'
@@ -156,6 +161,7 @@ describe('Leave views integration contracts', () => {
     await createWrapper.vm.submit()
     expect(api.post).toHaveBeenCalledWith('/api/leave/apply', {
       leaveType: 'SICK_LEAVE',
+      projectId: 18,
       startDate: '2026-07-01 09:00',
       endDate: '2026-07-01 18:00',
       reason: '身体不适'
@@ -165,6 +171,7 @@ describe('Leave views integration contracts', () => {
     await createWrapper.vm.saveDraft()
     expect(api.post).toHaveBeenCalledWith('/api/leave/drafts', {
       leaveType: 'SICK_LEAVE',
+      projectId: 18,
       startDate: '2026-07-01 09:00',
       endDate: '2026-07-01 18:00',
       reason: '身体不适'
@@ -173,16 +180,22 @@ describe('Leave views integration contracts', () => {
 
     // 编辑草稿模式
     routeState.params = { id: '5' }
-    api.get.mockResolvedValueOnce({
-      data: [
-        {
-          id: 5,
-          leaveType: 'PERSONAL_LEAVE',
-          startDate: '2026-07-05 09:00',
-          endDate: '2026-07-05 18:00',
-          reason: '家事处理'
-        }
-      ]
+    api.get.mockImplementation(async (url) => {
+      if (url === '/api/projects') {
+        return { data: [{ id: 18, name: '移动办公' }] }
+      }
+      return {
+        data: [
+          {
+            id: 5,
+            leaveType: 'PERSONAL_LEAVE',
+            projectId: 18,
+            startDate: '2026-07-05 09:00',
+            endDate: '2026-07-05 18:00',
+            reason: '家事处理'
+          }
+        ]
+      }
     })
 
     const editWrapper = mount(LeaveForm, {
@@ -192,6 +205,7 @@ describe('Leave views integration contracts', () => {
 
     expect(editWrapper.vm.form).toEqual({
       leaveType: 'PERSONAL_LEAVE',
+      projectId: 18,
       startDate: '2026-07-05 09:00',
       endDate: '2026-07-05 18:00',
       reason: '家事处理'
@@ -201,6 +215,7 @@ describe('Leave views integration contracts', () => {
     await editWrapper.vm.submit()
     expect(api.put).toHaveBeenCalledWith('/api/leave/5', {
       leaveType: 'PERSONAL_LEAVE',
+      projectId: 18,
       startDate: '2026-07-05 09:00',
       endDate: '2026-07-05 18:00',
       reason: '修改后的家事原因'
@@ -222,11 +237,12 @@ describe('Leave views integration contracts', () => {
         {
           id: 5,
           leaveType: 'ANNUAL_LEAVE',
+          projectName: '智慧园区一期',
           startDate: '2026-08-01 09:00',
           endDate: '2026-08-02 18:00',
           leaveDays: 2,
           reason: '旅游休假',
-          status: 'PENDING_MANAGER_APPROVAL'
+          status: 'PENDING_LEADER_APPROVAL'
         }
       ]
     })
@@ -237,7 +253,8 @@ describe('Leave views integration contracts', () => {
     await flushPromises()
 
     expect(pendingWrapper.text()).toContain('年假')
-    expect(pendingWrapper.text()).toContain('待经理审批')
+    expect(pendingWrapper.text()).toContain('智慧园区一期')
+    expect(pendingWrapper.text()).toContain('待领导审批')
     expect(pendingWrapper.text()).toContain('撤回申请')
 
     await pendingWrapper.vm.cancel()

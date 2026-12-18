@@ -5,6 +5,7 @@ describe('leave contract formatting', () => {
   it('maps all backend leave statuses and tag types', () => {
     expect(formatLeaveStatus('DRAFT')).toBe('草稿')
     expect(formatLeaveStatus('PENDING_MANAGER_APPROVAL')).toBe('待经理审批')
+    expect(formatLeaveStatus('PENDING_LEADER_APPROVAL')).toBe('待领导审批')
     expect(formatLeaveStatus('PENDING_HR_APPROVAL')).toBe('待人事审批')
     expect(formatLeaveStatus('APPROVED')).toBe('已通过')
     expect(formatLeaveStatus('REJECTED')).toBe('已拒绝')
@@ -12,6 +13,7 @@ describe('leave contract formatting', () => {
 
     expect(getLeaveStatusTagType('DRAFT')).toBe('info')
     expect(getLeaveStatusTagType('PENDING_MANAGER_APPROVAL')).toBe('warning')
+    expect(getLeaveStatusTagType('PENDING_LEADER_APPROVAL')).toBe('warning')
     expect(getLeaveStatusTagType('PENDING_HR_APPROVAL')).toBe('warning')
     expect(getLeaveStatusTagType('APPROVED')).toBe('success')
     expect(getLeaveStatusTagType('REJECTED')).toBe('danger')

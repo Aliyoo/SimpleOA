@@ -66,8 +66,9 @@ describe('MobileApprovalCards', () => {
       createTime: '2026-06-01T09:00:00',
       requestType: 'LEAVE',
       leaveRequest: {
-        status: 'PENDING_MANAGER_APPROVAL',
+        status: 'PENDING_LEADER_APPROVAL',
         leaveType: 'ANNUAL_LEAVE',
+        projectName: '智慧园区一期',
         reason: '家庭休假',
         leaveDays: 2,
         startDate: '2026-06-10',
@@ -82,9 +83,10 @@ describe('MobileApprovalCards', () => {
     })
 
     expect(wrapper.text()).toContain('请假审批 - 李四')
+    expect(wrapper.text()).toContain('智慧园区一期')
     expect(wrapper.text()).toContain('年假')
     expect(wrapper.text()).toContain('家庭休假')
-    expect(wrapper.text()).toContain('待经理审批')
+    expect(wrapper.text()).toContain('待领导审批')
     expect(wrapper.find('.card-checkbox').exists()).toBe(true)
 
     const buttonTexts = wrapper.findAll('button').map((b) => b.text())

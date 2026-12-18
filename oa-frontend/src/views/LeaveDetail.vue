@@ -6,6 +6,7 @@
     <template v-else>
       <el-descriptions :column="1" border>
         <el-descriptions-item label="请假类型">{{ formatLeaveType(leave.leaveType) }}</el-descriptions-item>
+        <el-descriptions-item label="关联项目">{{ leave.projectName || leave.project?.name || '无关联项目' }}</el-descriptions-item>
         <el-descriptions-item label="开始时间">{{ leave.startDate || '-' }}</el-descriptions-item>
         <el-descriptions-item label="结束时间">{{ leave.endDate || '-' }}</el-descriptions-item>
         <el-descriptions-item label="请假天数">{{ leave.leaveDays ?? '-' }}</el-descriptions-item>
@@ -15,7 +16,7 @@
         <el-descriptions-item label="审批意见">{{ leave.comment || '-' }}</el-descriptions-item>
       </el-descriptions>
       <div class="actions">
-        <el-button v-if="['PENDING_MANAGER_APPROVAL', 'PENDING_HR_APPROVAL'].includes(leave.status)" type="warning" @click="cancel">撤回申请</el-button>
+        <el-button v-if="['PENDING_MANAGER_APPROVAL', 'PENDING_LEADER_APPROVAL', 'PENDING_HR_APPROVAL'].includes(leave.status)" type="warning" @click="cancel">撤回申请</el-button>
         <el-button v-if="leave.status === 'DRAFT'" type="primary" @click="router.push({ name: 'LeaveEdit', params: { id: leave.id } })">编辑</el-button>
         <el-button v-if="leave.status === 'DRAFT'" type="success" @click="submitDraft">提交审批</el-button>
         <el-button @click="router.back()">返回</el-button>

@@ -75,13 +75,13 @@ api.interceptors.response.use(
       if (typeof error.response.data === 'string') {
         try {
           const parsed = JSON.parse(error.response.data)
-          message = parsed.message || message
+          message = parsed.message || parsed.error || message
         } catch (e) {
           // 如果解析失败，使用原始字符串
           message = error.response.data
         }
-      } else if (error.response.data.message) {
-        message = error.response.data.message
+      } else if (error.response.data.message || error.response.data.error) {
+        message = error.response.data.message || error.response.data.error
       }
     }
 

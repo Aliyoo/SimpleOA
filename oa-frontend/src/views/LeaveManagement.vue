@@ -21,6 +21,17 @@
                   </el-select>
                 </el-form-item>
 
+                <el-form-item label="关联项目" prop="projectId">
+                  <el-select v-model="leaveForm.projectId" placeholder="可选，请选择关联项目" clearable filterable>
+                    <el-option
+                      v-for="project in projectList"
+                      :key="project.id"
+                      :label="project.name"
+                      :value="project.id"
+                    />
+                  </el-select>
+                </el-form-item>
+
                 <!-- 显示当前选择类型的余额信息 -->
                 <el-form-item v-if="leaveForm.leaveType && currentBalance" label="余额信息">
                   <el-tag type="info">
@@ -69,6 +80,9 @@
           <BaseTable :data="myApplicationsList" :columns="applicationColumns" :show-pagination="false">
             <template #leaveType="{ row }">
               {{ getLeaveTypeLabel(row.leaveType) }}
+            </template>
+            <template #projectName="{ row }">
+              {{ row.projectName || row.project?.name || '无关联项目' }}
             </template>
             <template #status="{ row }">
               <el-tag :type="getStatusTagType(row.status)">
@@ -218,6 +232,7 @@ const activeTab = ref('apply')
 
 const leaveForm = reactive({
   leaveType: '',
+  projectId: null,
   startDate: '',
   endDate: '',
   reason: ''
@@ -235,6 +250,7 @@ const leaveTypes = ref([
 ])
 
 const myApplicationsList = ref([])
+const projectList = ref([])
 const statisticsData = ref([])
 const statisticsSummary = ref({})
 const statisticsDateRange = ref([])
@@ -245,6 +261,7 @@ let chartInstance = null
 
 const applicationColumns = [
   { prop: 'leaveType', label: '请假类型', width: 120, slot: 'leaveType' },
+  { prop: 'projectName', label: '关联项目', width: 160, slot: 'projectName' },
   { prop: 'startDate', label: '开始时间', width: 180 },
   { prop: 'endDate', label: '结束时间', width: 180 },
   { prop: 'reason', label: '原因' },
@@ -358,6 +375,7 @@ const submitLeave = async () => {
     // 重置表单
     Object.assign(leaveForm, {
       leaveType: '',
+      projectId: null,
       startDate: '',
       endDate: '',
       reason: ''
@@ -414,9 +432,20 @@ const getCurrentLeaveTypeLabel = () => {
   return getLeaveTypeLabel(leaveForm.leaveType)
 }
 
+const fetchProjects = async () => {
+  try {
+    const response = await api.get('/api/projects')
+    const data = response.data?.content || response.data?.data || response.data
+    projectList.value = Array.isArray(data) ? data : []
+  } catch {
+    projectList.value = []
+  }
+}
+
 onMounted(async () => {
   fetchMyApplicationsList()
   fetchLeaveBalances()
+  fetchProjects()
 
   // 从全局配置获取默认日期范围
   statisticsDateRange.value = APP_CONFIG.DEFAULT_DATE_RANGE.getRange()

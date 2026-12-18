@@ -40,6 +40,7 @@ export const formatLeaveType = (type) => LEAVE_TYPE_LABELS[type] || type || '-'
 export const LEAVE_STATUS_LABELS = {
   DRAFT: '草稿',
   PENDING_MANAGER_APPROVAL: '待经理审批',
+  PENDING_LEADER_APPROVAL: '待领导审批',
   PENDING_HR_APPROVAL: '待人事审批',
   APPROVED: '已通过',
   REJECTED: '已拒绝',
@@ -51,6 +52,7 @@ export const formatLeaveStatus = (status) => LEAVE_STATUS_LABELS[status] || stat
 export const getLeaveStatusTagType = (status) => ({
   DRAFT: 'info',
   PENDING_MANAGER_APPROVAL: 'warning',
+  PENDING_LEADER_APPROVAL: 'warning',
   PENDING_HR_APPROVAL: 'warning',
   APPROVED: 'success',
   REJECTED: 'danger',

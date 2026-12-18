@@ -5,6 +5,7 @@
       <el-alert v-if="isEdit" title="仅草稿状态的申请可以编辑。" type="warning" :closable="false" />
       <el-form ref="formRef" :model="form" :rules="rules" label-width="100px" @submit.prevent="submit">
         <el-form-item label="请假类型" prop="leaveType"><el-select v-model="form.leaveType" placeholder="请选择请假类型"><el-option v-for="item in leaveTypes" :key="item.value" :label="item.label" :value="item.value" /></el-select></el-form-item>
+        <el-form-item label="关联项目" prop="projectId"><el-select v-model="form.projectId" placeholder="可选，请选择关联项目" clearable filterable><el-option v-for="project in projectList" :key="project.id" :label="project.name" :value="project.id" /></el-select></el-form-item>
         <el-form-item label="开始时间" prop="startDate"><el-date-picker v-model="form.startDate" type="datetime" value-format="YYYY-MM-DD HH:mm" format="YYYY-MM-DD HH:mm" /></el-form-item>
         <el-form-item label="结束时间" prop="endDate"><el-date-picker v-model="form.endDate" type="datetime" value-format="YYYY-MM-DD HH:mm" format="YYYY-MM-DD HH:mm" /></el-form-item>
         <el-form-item label="请假原因" prop="reason"><el-input v-model="form.reason" type="textarea" :rows="4" /></el-form-item>
@@ -22,9 +23,9 @@ import { computed, reactive, ref, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import api from '../utils/axios.js'
-const route = useRoute(); const router = useRouter(); const formRef = ref()
+const route = useRoute(); const router = useRouter(); const formRef = ref(); const projectList = ref([])
 const isEdit = computed(() => Boolean(route.params.id))
-const form = reactive({ leaveType: '', startDate: '', endDate: '', reason: '' })
+const form = reactive({ leaveType: '', projectId: null, startDate: '', endDate: '', reason: '' })
 const leaveTypes = [{ value: 'ANNUAL_LEAVE', label: '年假' }, { value: 'SICK_LEAVE', label: '病假' }, { value: 'PERSONAL_LEAVE', label: '事假' }, { value: 'MARRIAGE_LEAVE', label: '婚假' }, { value: 'MATERNITY_LEAVE', label: '产假' }, { value: 'PATERNITY_LEAVE', label: '陪产假' }, { value: 'BEREAVEMENT_LEAVE', label: '丧假' }, { value: 'OTHER', label: '其他' }]
 const rules = { leaveType: [{ required: true, message: '请选择请假类型', trigger: 'change' }], startDate: [{ required: true, message: '请选择开始时间', trigger: 'change' }], endDate: [{ required: true, message: '请选择结束时间', trigger: 'change' }], reason: [{ required: true, message: '请输入请假原因', trigger: 'blur' }] }
 const saveDraft = async () => {
@@ -41,7 +42,8 @@ const saveDraft = async () => {
     ElMessage.error('保存失败：' + (error.response?.data?.error || error.response?.data?.message || error.message))
   }
 }
-const load = async () => { if (!isEdit.value) return; const response = await api.get('/api/leave/my-applications'); const list = response.data?.content || response.data?.data || response.data; const item = Array.isArray(list) ? list.find((row) => String(row.id) === String(route.params.id)) : null; if (!item) { ElMessage.error('未找到请假申请'); return } Object.assign(form, { leaveType: item.leaveType || '', startDate: item.startDate || '', endDate: item.endDate || '', reason: item.reason || '' }) }
+const fetchProjects = async () => { try { const response = await api.get('/api/projects'); const data = response.data?.content || response.data?.data || response.data; projectList.value = Array.isArray(data) ? data : [] } catch { projectList.value = [] } }
+const load = async () => { if (!isEdit.value) return; const response = await api.get('/api/leave/my-applications'); const list = response.data?.content || response.data?.data || response.data; const item = Array.isArray(list) ? list.find((row) => String(row.id) === String(route.params.id)) : null; if (!item) { ElMessage.error('未找到请假申请'); return } Object.assign(form, { leaveType: item.leaveType || '', projectId: item.projectId ?? item.project?.id ?? null, startDate: item.startDate || '', endDate: item.endDate || '', reason: item.reason || '' }) }
 const submit = async () => {
   try {
     await formRef.value?.validate()
@@ -61,6 +63,6 @@ const submit = async () => {
     ElMessage.error('保存失败：' + (error.response?.data?.error || error.response?.data?.message || error.message))
   }
 }
-onMounted(load)
+onMounted(async () => { await load(); await fetchProjects() })
 </script>
 <style scoped>.leave-form { padding: 0; }.el-form { max-width: 700px; margin-top: 20px; }</style>

@@ -50,6 +50,14 @@
               <el-icon><Calendar /></el-icon>
               <span>请假管理</span>
             </el-menu-item>
+            <el-menu-item index="/annual-leave-rules">
+              <el-icon><Setting /></el-icon>
+              <span>年假规则配置</span>
+            </el-menu-item>
+            <el-menu-item index="/leave-balance">
+              <el-icon><Wallet /></el-icon>
+              <span>假期余额管理</span>
+            </el-menu-item>
             <el-menu-item index="/travel-management">
               <el-icon><Position /></el-icon>
               <span>出差管理</span>
@@ -377,6 +385,8 @@ const getIconComponent = (iconName) => {
     'time-management': ElementPlusIconsVue.Clock,
     'project-manager-time': ElementPlusIconsVue.Clock,
     'leave-management': ElementPlusIconsVue.Calendar,
+    'annual-leave-rules': ElementPlusIconsVue.Setting,
+    'leave-balance': ElementPlusIconsVue.Wallet,
     'travel-management': ElementPlusIconsVue.Position,
     reimbursement: ElementPlusIconsVue.Wallet,
     approvals: ElementPlusIconsVue.Document,

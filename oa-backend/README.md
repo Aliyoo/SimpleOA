@@ -165,9 +165,31 @@ jqwik 用于属性化测试（如审批流状态机），H2 提供测试期内�
 
 ## 部署
 
+项目采用 **瘦身 JAR + `lib/` + `configs/` 分离打包策略**：
+
 ```bash
 mvn clean package -DskipTests
-java -jar target/simple-oa-0.0.1-SNAPSHOT.jar
+```
+
+打包完成后，`target/` 目录下生成以下部署制品：
+
+- `simple-oa-0.0.1-SNAPSHOT.jar`：应用主包（不含第三方依赖与环境配置文件，已通过 `MANIFEST.MF` 引用 `lib/`）
+- `lib/`：运行时第三方依赖 JAR 集合
+- `configs/`：外置 Spring 配置文件（`application.yml`、`application-dev.yml`，已排除 `application-local.*`）
+- `startup.bat`：Windows 启动脚本
+- `.env.example`：环境变量配置模板
+
+### Windows 部署启动
+
+1. 将上述文件/目录复制到服务器部署目录（后续代码更新仅需替换 `simple-oa-*.jar`）
+2. 复制 `.env.example` 为 `.env`，填写真实数据库、Redis 与 `JWT_SECRET` 等参数
+3. 执行 `startup.bat`（自动读取 `.env` 并加载 `configs/` 与 `lib/`）
+
+### Linux / 通用命令启动
+
+```bash
+set -a && source .env && set +a
+java -jar simple-oa-0.0.1-SNAPSHOT.jar --spring.config.location=file:./configs/
 ```
 
 生产 checklist：

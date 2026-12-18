@@ -1,6 +1,7 @@
 package com.example.simpleoa.config;
 
 import com.example.simpleoa.security.JwtAuthenticationFilter;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -13,6 +14,7 @@ import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 
@@ -22,9 +24,15 @@ import java.util.List;
 public class    SecurityConfig {
 
     private final JwtAuthenticationFilter jwtAuthenticationFilter;
+    private final List<String> extraAllowedOriginPatterns;
 
-    public SecurityConfig(JwtAuthenticationFilter jwtAuthenticationFilter) {
+    public SecurityConfig(
+            JwtAuthenticationFilter jwtAuthenticationFilter,
+            @Value("${cors.allowed-origin-patterns:}") List<String> extraAllowedOriginPatterns) {
         this.jwtAuthenticationFilter = jwtAuthenticationFilter;
+        this.extraAllowedOriginPatterns = extraAllowedOriginPatterns != null
+                ? extraAllowedOriginPatterns
+                : List.of();
     }
 
     @Bean
@@ -71,18 +79,23 @@ public class    SecurityConfig {
         CorsConfiguration configuration = new CorsConfiguration();
         
         // 明确指定允许的域名（同时支持 HTTP 和 HTTPS）
-        // 生产环境建议通过反向代理同源部署，无需追加 CORS 域名；
-        // 如需额外放行域名，可在 application-local.yml 或环境变量中扩展配置
-        configuration.setAllowedOriginPatterns(Arrays.asList(
+        // 生产环境建议通过反向代理同源部署；如需额外放行域名或公网 IP，可通过环境变量 CORS_ALLOWED_ORIGINS 扩展
+        List<String> allowedOriginPatterns = new ArrayList<>(Arrays.asList(
             "http://localhost:*",
-                "https://localhost:*",
-                    "http://127.0.0.1:*",
-                "https://127.0.0.1:*",
-                    "http://192.168.*.*:*",
-                "https://192.168.*.*:*",
-                    "http://10.*.*.*:*",
-                "https://10.*.*.*:*"
+            "https://localhost:*",
+            "http://127.0.0.1:*",
+            "https://127.0.0.1:*",
+            "http://192.168.*.*:*",
+            "https://192.168.*.*:*",
+            "http://10.*.*.*:*",
+            "https://10.*.*.*:*"
         ));
+        for (String origin : extraAllowedOriginPatterns) {
+            if (origin != null && !origin.isBlank() && !allowedOriginPatterns.contains(origin.trim())) {
+                allowedOriginPatterns.add(origin.trim());
+            }
+        }
+        configuration.setAllowedOriginPatterns(allowedOriginPatterns);
         
         // 允许的HTTP方法
         configuration.setAllowedMethods(Arrays.asList(

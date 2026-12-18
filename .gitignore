@@ -4,6 +4,9 @@ application-local.yaml
 application-local.properties
 *.local.yml
 *.local.yaml
+oa-backend/.env
+oa-backend/.env.*
+!oa-backend/.env.example
 
 # ============ 运行期数据 ============
 uploads/

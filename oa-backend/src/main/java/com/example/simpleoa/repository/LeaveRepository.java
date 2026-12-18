@@ -18,10 +18,11 @@ import java.util.List;
 @Repository
 public interface LeaveRepository extends JpaRepository<LeaveRequest, Long> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("SELECT lr FROM LeaveRequest lr WHERE lr.id = :id")
+    @Query("SELECT lr FROM LeaveRequest lr LEFT JOIN FETCH lr.project WHERE lr.id = :id")
     java.util.Optional<LeaveRequest> findByIdForUpdate(@Param("id") Long id);
 
-    List<LeaveRequest> findByApplicantId(Long applicantId);
+    @Query("SELECT lr FROM LeaveRequest lr LEFT JOIN FETCH lr.project WHERE lr.applicant.id = :applicantId")
+    List<LeaveRequest> findByApplicantId(@Param("applicantId") Long applicantId);
     
     // 按申请人和日期范围查询
     @Query("SELECT lr FROM LeaveRequest lr WHERE lr.applicant.id = :applicantId AND lr.startDate <= :endDate AND lr.endDate >= :startDate")

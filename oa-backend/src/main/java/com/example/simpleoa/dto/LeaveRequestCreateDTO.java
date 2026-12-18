@@ -26,4 +26,6 @@ public class LeaveRequestCreateDTO {
     @NotBlank(message = "请假事由不能为空")
     @Size(max = 500, message = "请假事由不能超过500个字符")
     private String reason;
+
+    private Long projectId;
 }

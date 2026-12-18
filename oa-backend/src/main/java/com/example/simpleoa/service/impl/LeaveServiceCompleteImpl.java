@@ -4,6 +4,7 @@ import com.example.simpleoa.model.*;
 import com.example.simpleoa.repository.ApprovalFlowRepository;
 import com.example.simpleoa.repository.LeaveBalanceRepository;
 import com.example.simpleoa.repository.LeaveRepository;
+import com.example.simpleoa.repository.ProjectRepository;
 import com.example.simpleoa.repository.UserRepository;
 import com.example.simpleoa.repository.HolidayRepository;
 import com.example.simpleoa.service.LeaveService;
@@ -44,6 +45,10 @@ public class LeaveServiceCompleteImpl implements LeaveService {
     private final ApprovalFlowService approvalFlowService;
     private final AnnualLeaveRuleService annualLeaveRuleService;
     private final WorkdayService workdayService;
+    private final ProjectRepository projectRepository;
+
+    @Autowired(required = false)
+    private LeaveApproverResolver leaveApproverResolver;
 
     @Autowired
     public LeaveServiceCompleteImpl(LeaveRepository leaveRepository,
@@ -54,7 +59,8 @@ public class LeaveServiceCompleteImpl implements LeaveService {
                                    NotificationService notificationService,
                                    ApprovalFlowService approvalFlowService,
                                    AnnualLeaveRuleService annualLeaveRuleService,
-                                   WorkdayService workdayService) {
+                                   WorkdayService workdayService,
+                                   ProjectRepository projectRepository) {
         this.leaveRepository = leaveRepository;
         this.leaveBalanceRepository = leaveBalanceRepository;
         this.userRepository = userRepository;
@@ -64,6 +70,7 @@ public class LeaveServiceCompleteImpl implements LeaveService {
         this.approvalFlowService = approvalFlowService;
         this.annualLeaveRuleService = annualLeaveRuleService;
         this.workdayService = workdayService;
+        this.projectRepository = projectRepository;
     }
 
     @Override
@@ -94,6 +101,7 @@ public class LeaveServiceCompleteImpl implements LeaveService {
             throw new IllegalArgumentException("所选时间范围没有可计请假天数");
         }
         draft.setApplicant(currentUser);
+        draft.setProject(resolveProject(draft.getProject()));
         draft.setStatus(LeaveStatus.DRAFT);
         draft.setReason(draft.getReason().trim());
         draft.setLeaveDays(leaveDays);
@@ -135,6 +143,7 @@ public class LeaveServiceCompleteImpl implements LeaveService {
         existing.setStartDate(leaveRequest.getStartDate());
         existing.setEndDate(leaveRequest.getEndDate());
         existing.setReason(leaveRequest.getReason().trim());
+        existing.setProject(resolveProject(leaveRequest.getProject()));
         existing.setLeaveDays(leaveDays);
         return leaveRepository.save(existing);
     }
@@ -189,16 +198,17 @@ public class LeaveServiceCompleteImpl implements LeaveService {
             throw new IllegalArgumentException("请假事由不能超过500个字符");
         }
 
-        // 设置申请人
-        leaveRequest.setApplicant(currentUser);
-        leaveRequest.setStatus(LeaveStatus.PENDING_MANAGER_APPROVAL);
-
         // 计算请假天数
         double leaveDays = calculateLeaveDays(leaveRequest.getStartDate(), leaveRequest.getEndDate());
         if (leaveDays <= 0) {
             throw new IllegalArgumentException("所选时间范围没有可计请假天数");
         }
         leaveRequest.setLeaveDays(leaveDays);
+
+        // 先校验并绑定关联项目，再初始化余额
+        leaveRequest.setApplicant(currentUser);
+        leaveRequest.setProject(resolveProject(leaveRequest.getProject()));
+        leaveRequest.setStatus(LeaveStatus.PENDING_MANAGER_APPROVAL);
 
         // 检查并初始化请假余额
         int year = leaveRequest.getStartDate().getYear();
@@ -221,7 +231,8 @@ public class LeaveServiceCompleteImpl implements LeaveService {
             throw new IllegalArgumentException("该时间段已有请假记录");
         }
 
-        User manager = findDepartmentManager(currentUser);
+        User manager = getApproverResolver().resolveFirstStageApprover(currentUser, leaveRequest.getProject())
+                .orElse(null);
         if (manager == null) {
             throw new IllegalStateException("未找到可处理该申请的审批人，请联系管理员配置审批角色");
         }
@@ -288,6 +299,7 @@ public class LeaveServiceCompleteImpl implements LeaveService {
         }
 
         if (leaveRequest.getStatus() != LeaveStatus.PENDING_MANAGER_APPROVAL &&
+                leaveRequest.getStatus() != LeaveStatus.PENDING_LEADER_APPROVAL &&
                 leaveRequest.getStatus() != LeaveStatus.PENDING_HR_APPROVAL) {
             throw new IllegalStateException("只有待审批申请可以撤销");
         }
@@ -361,6 +373,7 @@ public class LeaveServiceCompleteImpl implements LeaveService {
         summary.put("approvedCount", leaves.stream().filter(l -> l.getStatus() == LeaveStatus.APPROVED).count());
         summary.put("pendingCount", leaves.stream().filter(l ->
             l.getStatus() == LeaveStatus.PENDING_MANAGER_APPROVAL ||
+            l.getStatus() == LeaveStatus.PENDING_LEADER_APPROVAL ||
             l.getStatus() == LeaveStatus.PENDING_HR_APPROVAL).count());
 
         // 按类型统计
@@ -405,6 +418,7 @@ public class LeaveServiceCompleteImpl implements LeaveService {
                 .filter(leave -> leave.getStatus() == LeaveStatus.APPROVED).count());
         statistics.put("pendingCount", visibleLeaves.stream().filter(leave ->
                 leave.getStatus() == LeaveStatus.PENDING_MANAGER_APPROVAL ||
+                leave.getStatus() == LeaveStatus.PENDING_LEADER_APPROVAL ||
                 leave.getStatus() == LeaveStatus.PENDING_HR_APPROVAL).count());
         statistics.put("rejectedCount", visibleLeaves.stream()
                 .filter(leave -> leave.getStatus() == LeaveStatus.REJECTED).count());
@@ -622,6 +636,7 @@ public class LeaveServiceCompleteImpl implements LeaveService {
         LeaveRequest leaveRequest = leaveRepository.findByIdForUpdate(leaveRequestId)
                 .orElseThrow(() -> new IllegalArgumentException("请假申请不存在"));
         if (leaveRequest.getStatus() != LeaveStatus.PENDING_MANAGER_APPROVAL &&
+                leaveRequest.getStatus() != LeaveStatus.PENDING_LEADER_APPROVAL &&
                 leaveRequest.getStatus() != LeaveStatus.PENDING_HR_APPROVAL) {
             throw new IllegalStateException("请假申请当前状态不可审批: " + leaveRequest.getStatus());
         }
@@ -722,26 +737,21 @@ public class LeaveServiceCompleteImpl implements LeaveService {
         }
     }
 
-    private User findDepartmentManager(User employee) {
-        if (employee == null) return null;
-        if (employee.getDepartment() == null) return null;
-        for (String roleName : Arrays.asList("ROLE_MANAGER", "MANAGER")) {
-            User manager = firstEligibleApprover(
-                userRepository.findByDepartmentAndRoles_Name(employee.getDepartment(), roleName), employee.getId());
-            if (manager != null) return manager;
+    private Project resolveProject(Project project) {
+        if (project == null || project.getId() == null) {
+            return null;
         }
-        return null;
+        if (projectRepository == null) {
+            return project;
+        }
+        return projectRepository.findById(project.getId())
+                .orElseThrow(() -> new IllegalArgumentException("关联项目不存在"));
     }
 
-    private User firstEligibleApprover(List<User> candidates, Long applicantId) {
-        if (candidates == null) return null;
-        return candidates.stream()
-            .filter(candidate -> candidate != null && candidate.getId() != null)
-            .filter(candidate -> !candidate.getId().equals(applicantId))
-            .filter(candidate -> candidate.getEnabled() == null || candidate.getEnabled() == 1)
-            .filter(candidate -> candidate.getPersonnelStatus() == null ||
-                    candidate.getPersonnelStatus() != PersonnelStatus.RESIGNED)
-            .findFirst().orElse(null);
+    private LeaveApproverResolver getApproverResolver() {
+        return leaveApproverResolver != null
+                ? leaveApproverResolver
+                : new LeaveApproverResolver(userRepository);
     }
 
     /**

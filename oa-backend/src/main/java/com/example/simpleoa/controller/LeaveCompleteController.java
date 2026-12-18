@@ -4,8 +4,11 @@ import com.example.simpleoa.model.LeaveBalance;
 import com.example.simpleoa.model.LeaveRequest;
 import com.example.simpleoa.model.LeaveStatus;
 import com.example.simpleoa.model.LeaveType;
+import com.example.simpleoa.model.Project;
 import com.example.simpleoa.dto.LeaveRequestCreateDTO;
 import com.example.simpleoa.service.LeaveService;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -27,6 +30,8 @@ import java.util.Map;
 @CrossOrigin(origins = "*")
 public class LeaveCompleteController {
 
+    private static final Logger log = LoggerFactory.getLogger(LeaveCompleteController.class);
+
     @Autowired
     private LeaveService leaveService;
 
@@ -39,6 +44,7 @@ public class LeaveCompleteController {
             leaveRequest.setStartDate(request.getStartDate());
             leaveRequest.setEndDate(request.getEndDate());
             leaveRequest.setReason(request.getReason());
+            attachProjectReference(leaveRequest, request.getProjectId());
             LeaveRequest created = leaveService.applyLeave(leaveRequest);
             return ResponseEntity.ok(created);
         } catch (org.springframework.security.access.AccessDeniedException e) {
@@ -48,6 +54,7 @@ public class LeaveCompleteController {
         } catch (IllegalArgumentException e) {
             return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
         } catch (Exception e) {
+            log.error("Failed to apply leave request", e);
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                     .body(Map.of("error", "请假申请暂时无法处理"));
         }
@@ -61,6 +68,7 @@ public class LeaveCompleteController {
             draft.setStartDate(request.getStartDate());
             draft.setEndDate(request.getEndDate());
             draft.setReason(request.getReason());
+            attachProjectReference(draft, request.getProjectId());
             return ResponseEntity.ok(leaveService.createLeaveDraft(draft));
         } catch (org.springframework.security.access.AccessDeniedException e) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("error", e.getMessage()));
@@ -69,6 +77,7 @@ public class LeaveCompleteController {
         } catch (IllegalArgumentException e) {
             return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
         } catch (Exception e) {
+            log.error("Failed to save leave draft", e);
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                     .body(Map.of("error", "请假草稿暂时无法保存"));
         }
@@ -83,6 +92,7 @@ public class LeaveCompleteController {
             draft.setStartDate(request.getStartDate());
             draft.setEndDate(request.getEndDate());
             draft.setReason(request.getReason());
+            attachProjectReference(draft, request.getProjectId());
             return ResponseEntity.ok(leaveService.updateLeave(draft));
         } catch (org.springframework.security.access.AccessDeniedException e) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("error", e.getMessage()));
@@ -104,6 +114,7 @@ public class LeaveCompleteController {
         } catch (IllegalArgumentException e) {
             return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
         } catch (Exception e) {
+            log.error("Failed to submit leave draft {}", id, e);
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                     .body(Map.of("error", "请假草稿暂时无法提交"));
         }
@@ -125,7 +136,7 @@ public class LeaveCompleteController {
 
     // 获取待审批列表
     @GetMapping("/approval-list")
-    @PreAuthorize("hasAnyRole('MANAGER', 'HR_MANAGER', 'HR', 'ADMIN')")
+    @PreAuthorize("hasAnyRole('MANAGER', 'PROJECT_MANAGER', 'SOFTWARE_LEADER', 'HARDWARE_LEADER', 'HR_MANAGER', 'HR', 'FINANCE', 'ADMIN')")
     public ResponseEntity<List<LeaveRequest>> getApprovalList() {
         List<LeaveRequest> approvals = leaveService.getApprovalList();
         return ResponseEntity.ok(approvals);
@@ -133,7 +144,7 @@ public class LeaveCompleteController {
 
     // 审批通过
     @PostMapping("/approve/{id}")
-    @PreAuthorize("hasAnyRole('MANAGER', 'HR_MANAGER', 'HR', 'ADMIN')")
+    @PreAuthorize("hasAnyRole('MANAGER', 'PROJECT_MANAGER', 'SOFTWARE_LEADER', 'HARDWARE_LEADER', 'HR_MANAGER', 'HR', 'FINANCE', 'ADMIN')")
     public ResponseEntity<?> approveLeave(@PathVariable Long id,
                                                     @RequestParam(required = false) String comment) {
         try {
@@ -150,7 +161,7 @@ public class LeaveCompleteController {
 
     // 驳回申请
     @PostMapping("/reject/{id}")
-    @PreAuthorize("hasAnyRole('MANAGER', 'HR_MANAGER', 'HR', 'ADMIN')")
+    @PreAuthorize("hasAnyRole('MANAGER', 'PROJECT_MANAGER', 'SOFTWARE_LEADER', 'HARDWARE_LEADER', 'HR_MANAGER', 'HR', 'FINANCE', 'ADMIN')")
     public ResponseEntity<?> rejectLeave(@PathVariable Long id,
                                                    @RequestParam String comment) {
         try {
@@ -191,7 +202,7 @@ public class LeaveCompleteController {
 
     // 获取部门统计
     @GetMapping("/statistics/department")
-    @PreAuthorize("hasAnyRole('MANAGER', 'HR_MANAGER', 'HR', 'ADMIN')")
+    @PreAuthorize("hasAnyRole('MANAGER', 'PROJECT_MANAGER', 'SOFTWARE_LEADER', 'HARDWARE_LEADER', 'HR_MANAGER', 'HR', 'FINANCE', 'ADMIN')")
     public ResponseEntity<Map<String, Object>> getDepartmentStatistics() {
         Map<String, Object> statistics = leaveService.getDepartmentStatistics();
         return ResponseEntity.ok(statistics);
@@ -290,5 +301,15 @@ public class LeaveCompleteController {
     @GetMapping("/statuses")
     public ResponseEntity<LeaveStatus[]> getLeaveStatuses() {
         return ResponseEntity.ok(LeaveStatus.values());
+    }
+
+    private static void attachProjectReference(LeaveRequest target, Long projectId) {
+        if (projectId == null) {
+            target.setProject(null);
+            return;
+        }
+        Project project = new Project();
+        project.setId(projectId);
+        target.setProject(project);
     }
 }

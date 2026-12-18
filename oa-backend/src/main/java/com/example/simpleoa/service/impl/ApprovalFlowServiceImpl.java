@@ -12,6 +12,7 @@ import com.example.simpleoa.service.WorkTimeService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -44,6 +45,12 @@ public class ApprovalFlowServiceImpl implements ApprovalFlowService {
 
     @Autowired
     private NotificationService notificationService;
+
+    @Autowired(required = false)
+    private LeaveApproverResolver leaveApproverResolver;
+
+    @Value("${oa.leave.approval.three-stage-enabled:false}")
+    private boolean threeStageLeaveEnabled = false;
     
     private ReimbursementServiceImpl reimbursementService;
 
@@ -266,6 +273,7 @@ public class ApprovalFlowServiceImpl implements ApprovalFlowService {
 
         if ("REJECTED".equals(status)) {
             if (leave.getStatus() != LeaveStatus.PENDING_MANAGER_APPROVAL &&
+                    leave.getStatus() != LeaveStatus.PENDING_LEADER_APPROVAL &&
                     leave.getStatus() != LeaveStatus.PENDING_HR_APPROVAL) {
                 throw new IllegalStateException("请假申请当前状态不可拒绝: " + leave.getStatus());
             }
@@ -281,27 +289,30 @@ public class ApprovalFlowServiceImpl implements ApprovalFlowService {
         }
 
         if (leave.getStatus() == LeaveStatus.PENDING_MANAGER_APPROVAL) {
-            User hrApprover = findActiveApprover(
-                    Arrays.asList("ROLE_HR_MANAGER", "HR_MANAGER", "ROLE_HR", "HR"),
-                    leave.getApplicant() == null ? null : leave.getApplicant().getId(), currentUser.getId());
-            if (hrApprover == null) {
-                throw new IllegalStateException("未配置可用的人事审批人，经理审批未能推进");
+            if (threeStageLeaveEnabled) {
+                User leaderApprover = getLeaveApproverResolver()
+                        .resolveLeaderApprover(leave.getApplicant(), currentUser.getId())
+                        .orElse(null);
+                if (leaderApprover != null) {
+                    advanceLeaveToNextStage(leave, currentUser, comment,
+                            LeaveStatus.PENDING_LEADER_APPROVAL, leaderApprover);
+                    return;
+                }
             }
-            leave.setStatus(LeaveStatus.PENDING_HR_APPROVAL);
-            leave.setApprover(currentUser);
-            leave.setComment(comment);
-            leaveRepository.save(leave);
-            if (notificationService != null) {
-                notificationService.sendLeaveApprovalNotification(leave);
-            }
+            User hrApprover = getLeaveApproverResolver()
+                    .resolveHrApprover(leave.getApplicant(), currentUser.getId())
+                    .orElseThrow(() -> new IllegalStateException("未配置可用的人事审批人，经理审批未能推进"));
+            advanceLeaveToNextStage(leave, currentUser, comment,
+                    LeaveStatus.PENDING_HR_APPROVAL, hrApprover);
+            return;
+        }
 
-            ApprovalFlow nextFlow = new ApprovalFlow();
-            nextFlow.setLeaveRequest(leave);
-            nextFlow.setApprover(hrApprover);
-            nextFlow.setRequestType("LEAVE");
-            nextFlow.setStatus("PENDING");
-            nextFlow.setCreateTime(new Date());
-            approvalFlowRepository.save(nextFlow);
+        if (leave.getStatus() == LeaveStatus.PENDING_LEADER_APPROVAL) {
+            User hrApprover = getLeaveApproverResolver()
+                    .resolveHrApprover(leave.getApplicant(), currentUser.getId())
+                    .orElseThrow(() -> new IllegalStateException("未配置可用的人事审批人，领导审批未能推进"));
+            advanceLeaveToNextStage(leave, currentUser, comment,
+                    LeaveStatus.PENDING_HR_APPROVAL, hrApprover);
             return;
         }
 
@@ -360,19 +371,29 @@ public class ApprovalFlowServiceImpl implements ApprovalFlowService {
         leaveBalanceRepository.save(balance);
     }
 
-    private User findActiveApprover(List<String> roleNames, Long applicantId, Long excludeUserId) {
-        for (String roleName : roleNames) {
-            for (User candidate : userRepository.findByRoles_Name(roleName)) {
-                if (candidate == null || candidate.getId() == null || candidate.getEnabled() == null ||
-                        candidate.getEnabled() != 1 || candidate.getPersonnelStatus() == PersonnelStatus.RESIGNED ||
-                        Objects.equals(candidate.getId(), applicantId) ||
-                        Objects.equals(candidate.getId(), excludeUserId)) {
-                    continue;
-                }
-                return candidate;
-            }
+    private void advanceLeaveToNextStage(LeaveRequest leave, User currentApprover, String comment,
+                                         LeaveStatus nextStatus, User nextApprover) {
+        leave.setStatus(nextStatus);
+        leave.setApprover(currentApprover);
+        leave.setComment(comment);
+        leaveRepository.save(leave);
+        if (notificationService != null) {
+            notificationService.sendLeaveApprovalNotification(leave);
         }
-        return null;
+
+        ApprovalFlow nextFlow = new ApprovalFlow();
+        nextFlow.setLeaveRequest(leave);
+        nextFlow.setApprover(nextApprover);
+        nextFlow.setRequestType("LEAVE");
+        nextFlow.setStatus("PENDING");
+        nextFlow.setCreateTime(new Date());
+        approvalFlowRepository.save(nextFlow);
+    }
+
+    private LeaveApproverResolver getLeaveApproverResolver() {
+        return leaveApproverResolver != null
+                ? leaveApproverResolver
+                : new LeaveApproverResolver(userRepository);
     }
 
     private User getCurrentUser() {

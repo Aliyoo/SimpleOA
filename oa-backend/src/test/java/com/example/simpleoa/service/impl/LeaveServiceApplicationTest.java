@@ -5,11 +5,14 @@ import com.example.simpleoa.model.LeaveBalance;
 import com.example.simpleoa.model.LeaveRequest;
 import com.example.simpleoa.model.LeaveStatus;
 import com.example.simpleoa.model.LeaveType;
+import com.example.simpleoa.model.Project;
+import com.example.simpleoa.model.Role;
 import com.example.simpleoa.model.User;
 import com.example.simpleoa.repository.ApprovalFlowRepository;
 import com.example.simpleoa.repository.HolidayRepository;
 import com.example.simpleoa.repository.LeaveBalanceRepository;
 import com.example.simpleoa.repository.LeaveRepository;
+import com.example.simpleoa.repository.ProjectRepository;
 import com.example.simpleoa.repository.UserRepository;
 import com.example.simpleoa.service.AnnualLeaveRuleService;
 import com.example.simpleoa.service.ApprovalFlowService;
@@ -39,6 +42,7 @@ class LeaveServiceApplicationTest {
     @Mock private LeaveRepository leaveRepository;
     @Mock private LeaveBalanceRepository leaveBalanceRepository;
     @Mock private UserRepository userRepository;
+    @Mock private ProjectRepository projectRepository;
     @Mock private ApprovalFlowRepository approvalFlowRepository;
     @Mock private HolidayRepository holidayRepository;
     @Mock private NotificationService notificationService;
@@ -399,6 +403,97 @@ class LeaveServiceApplicationTest {
         service.getLeaveStatistics("2026-06-01", "2026-06-30");
         service.getLeaveStatistics("2026-06-01 09:00", "2026-06-30 18:00");
         verify(leaveRepository, times(3)).findByApplicantIdAndDateRange(eq(1L), any(), any());
+    }
+
+    @Test
+    void applicationRoutesToProjectManagerAndSupportsPmSelfLeaveFallback() {
+        User applicant = user(1L, "staff", "R&D");
+        User projectManager = user(10L, "pm", "PMO");
+        User softwareLeader = user(11L, "sw-leader", "Tech");
+        Role pmRole = new Role();
+        pmRole.setName("ROLE_PROJECT_MANAGER");
+        projectManager.setRoles(List.of(pmRole));
+
+        Project project = new Project();
+        project.setId(50L);
+        project.setName("核心研发项目");
+        project.setManager(projectManager);
+
+        authenticate(applicant);
+        stubQuotaBalances(1L, 2026);
+        when(workdayService.isWorkday(any(LocalDate.class))).thenReturn(true);
+        when(leaveRepository.findOverlappingLeaves(any(), any(), eq(LeaveStatus.APPROVED))).thenReturn(List.of());
+        when(projectRepository.findById(50L)).thenReturn(Optional.of(project));
+        when(leaveRepository.save(any(LeaveRequest.class))).thenAnswer(call -> call.getArgument(0));
+        when(approvalFlowRepository.save(any(ApprovalFlow.class))).thenAnswer(call -> call.getArgument(0));
+
+        LeaveRequest request = new LeaveRequest();
+        Project projectRef = new Project();
+        projectRef.setId(50L);
+        request.setProject(projectRef);
+        request.setLeaveType(LeaveType.ANNUAL_LEAVE);
+        request.setStartDate(LocalDateTime.of(2026, 6, 1, 9, 0));
+        request.setEndDate(LocalDateTime.of(2026, 6, 1, 18, 0));
+        request.setReason("项目制请假");
+
+        LeaveRequest created = service.applyLeave(request);
+        assertSame(project, created.getProject());
+        verify(approvalFlowRepository).save(argThat(flow -> flow.getApprover().getId().equals(10L)));
+
+        // PM submits leave on own project -> falls back to software leader
+        authenticate(projectManager);
+        stubQuotaBalances(10L, 2026);
+        when(userRepository.findByRoles_Name("ROLE_SOFTWARE_LEADER")).thenReturn(List.of(softwareLeader));
+
+        LeaveRequest pmRequest = new LeaveRequest();
+        Project pmProjectRef = new Project();
+        pmProjectRef.setId(50L);
+        pmRequest.setProject(pmProjectRef);
+        pmRequest.setLeaveType(LeaveType.ANNUAL_LEAVE);
+        pmRequest.setStartDate(LocalDateTime.of(2026, 6, 2, 9, 0));
+        pmRequest.setEndDate(LocalDateTime.of(2026, 6, 2, 18, 0));
+        pmRequest.setReason("项目经理本人请假");
+
+        service.applyLeave(pmRequest);
+        verify(approvalFlowRepository).save(argThat(flow -> flow.getApprover().getId().equals(11L)));
+    }
+
+    @Test
+    void applicationRejectsUnknownProjectIdAndDraftPreservesProject() {
+        User applicant = user(1L, "staff", "R&D");
+        authenticate(applicant);
+        when(workdayService.isWorkday(any(LocalDate.class))).thenReturn(true);
+        when(projectRepository.findById(999L)).thenReturn(Optional.empty());
+
+        LeaveRequest invalidProjectReq = new LeaveRequest();
+        Project badRef = new Project();
+        badRef.setId(999L);
+        invalidProjectReq.setProject(badRef);
+        invalidProjectReq.setLeaveType(LeaveType.ANNUAL_LEAVE);
+        invalidProjectReq.setStartDate(LocalDateTime.of(2026, 6, 1, 9, 0));
+        invalidProjectReq.setEndDate(LocalDateTime.of(2026, 6, 1, 18, 0));
+        invalidProjectReq.setReason("无效项目");
+
+        assertThrows(IllegalArgumentException.class, () -> service.applyLeave(invalidProjectReq));
+
+        Project validProject = new Project();
+        validProject.setId(60L);
+        validProject.setName("门户重构");
+        when(projectRepository.findById(60L)).thenReturn(Optional.of(validProject));
+        when(leaveRepository.findOverlappingLeaves(any(), any(), eq(LeaveStatus.APPROVED))).thenReturn(List.of());
+        when(leaveRepository.save(any(LeaveRequest.class))).thenAnswer(call -> call.getArgument(0));
+
+        LeaveRequest draftReq = new LeaveRequest();
+        Project validRef = new Project();
+        validRef.setId(60L);
+        draftReq.setProject(validRef);
+        draftReq.setLeaveType(LeaveType.ANNUAL_LEAVE);
+        draftReq.setStartDate(LocalDateTime.of(2026, 6, 1, 9, 0));
+        draftReq.setEndDate(LocalDateTime.of(2026, 6, 1, 18, 0));
+        draftReq.setReason("草稿关联项目");
+
+        LeaveRequest savedDraft = service.createLeaveDraft(draftReq);
+        assertSame(validProject, savedDraft.getProject());
     }
 
     private void stubQuotaBalances(Long userId, int year) {

@@ -4,6 +4,7 @@ import com.example.simpleoa.converter.LeaveTypeConverter;
 import com.example.simpleoa.converter.LeaveStatusConverter;
 import com.fasterxml.jackson.annotation.JsonFormat;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Data;
@@ -23,7 +24,7 @@ public class LeaveRequest {
     private Long id;
 
     @Convert(converter = LeaveTypeConverter.class)
-    @Column(name = "leave_type")
+    @Column(name = "leave_type", length = 50)
     private LeaveType leaveType;
     
     @JsonFormat(pattern = "yyyy-MM-dd HH:mm")
@@ -36,7 +37,7 @@ public class LeaveRequest {
     private String reason;
     
     @Convert(converter = LeaveStatusConverter.class)
-    @Column(name = "status")
+    @Column(name = "status", length = 50)
     private LeaveStatus status;
     
     @Column(length = 500)
@@ -46,6 +47,11 @@ public class LeaveRequest {
     @JoinColumn(name = "applicant_id")
     @JsonIgnoreProperties({"roles", "position", "leaveRequests", "password"})
     private User applicant;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "project_id", nullable = true)
+    @JsonIgnoreProperties({"members", "tasks", "hibernateLazyInitializer", "handler"})
+    private Project project;
     
     @Column(name = "create_time")
     @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
@@ -70,6 +76,16 @@ public class LeaveRequest {
 
     public Long getUserId() {
         return applicant != null ? applicant.getId() : null;
+    }
+
+    @JsonProperty("projectId")
+    public Long getProjectId() {
+        return project != null ? project.getId() : null;
+    }
+
+    @JsonProperty("projectName")
+    public String getProjectName() {
+        return project != null ? project.getName() : null;
     }
     
     public int getDurationInDays() {

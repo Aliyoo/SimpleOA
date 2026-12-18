@@ -41,6 +41,8 @@ public class LeaveStatusConverter implements AttributeConverter<LeaveStatus, Str
                 case "草稿":
                 case "draft":
                     return LeaveStatus.DRAFT;
+                case "待领导审批":
+                    return LeaveStatus.PENDING_LEADER_APPROVAL;
                 case "待人事审批":
                     return LeaveStatus.PENDING_HR_APPROVAL;
                 default:

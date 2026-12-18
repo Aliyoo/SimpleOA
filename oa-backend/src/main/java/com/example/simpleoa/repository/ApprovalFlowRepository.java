@@ -39,6 +39,7 @@ public interface ApprovalFlowRepository extends JpaRepository<ApprovalFlow, Long
            "LEFT JOIN FETCH wtr.project " +
            "LEFT JOIN FETCH af.leaveRequest lr " +
            "LEFT JOIN FETCH lr.applicant " +
+           "LEFT JOIN FETCH lr.project " +
            "LEFT JOIN FETCH af.businessTripRequest btr " +
            "LEFT JOIN FETCH btr.applicant " +
            "LEFT JOIN FETCH af.reimbursementRequest rr " +
@@ -58,6 +59,7 @@ public interface ApprovalFlowRepository extends JpaRepository<ApprovalFlow, Long
            "LEFT JOIN FETCH wtr.project " +
            "LEFT JOIN FETCH af.leaveRequest lr " +
            "LEFT JOIN FETCH lr.applicant " +
+           "LEFT JOIN FETCH lr.project " +
            "LEFT JOIN FETCH af.businessTripRequest btr " +
            "LEFT JOIN FETCH btr.applicant " +
            "LEFT JOIN FETCH af.reimbursementRequest rr " +
@@ -81,6 +83,7 @@ public interface ApprovalFlowRepository extends JpaRepository<ApprovalFlow, Long
            "LEFT JOIN FETCH wtr.project " +
            "LEFT JOIN FETCH af.leaveRequest lr " +
            "LEFT JOIN FETCH lr.applicant " +
+           "LEFT JOIN FETCH lr.project " +
            "LEFT JOIN FETCH af.businessTripRequest btr " +
            "LEFT JOIN FETCH btr.applicant " +
            "LEFT JOIN FETCH af.reimbursementRequest rr " +
@@ -100,6 +103,7 @@ public interface ApprovalFlowRepository extends JpaRepository<ApprovalFlow, Long
            "LEFT JOIN FETCH wtr.project " +
            "LEFT JOIN FETCH af.leaveRequest lr " +
            "LEFT JOIN FETCH lr.applicant " +
+           "LEFT JOIN FETCH lr.project " +
            "LEFT JOIN FETCH af.businessTripRequest btr " +
            "LEFT JOIN FETCH btr.applicant " +
            "LEFT JOIN FETCH af.reimbursementRequest rr " +
@@ -120,6 +124,7 @@ public interface ApprovalFlowRepository extends JpaRepository<ApprovalFlow, Long
            "LEFT JOIN FETCH wtr.project " +
            "LEFT JOIN FETCH af.leaveRequest lr " +
            "LEFT JOIN FETCH lr.applicant " +
+           "LEFT JOIN FETCH lr.project " +
            "LEFT JOIN FETCH af.businessTripRequest btr " +
            "LEFT JOIN FETCH btr.applicant " +
            "LEFT JOIN FETCH af.reimbursementRequest rr " +
@@ -138,6 +143,7 @@ public interface ApprovalFlowRepository extends JpaRepository<ApprovalFlow, Long
            "LEFT JOIN FETCH wtr.project " +
            "LEFT JOIN FETCH af.leaveRequest lr " +
            "LEFT JOIN FETCH lr.applicant " +
+           "LEFT JOIN FETCH lr.project " +
            "LEFT JOIN FETCH af.businessTripRequest btr " +
            "LEFT JOIN FETCH btr.applicant " +
            "LEFT JOIN FETCH af.reimbursementRequest rr " +
@@ -160,6 +166,7 @@ public interface ApprovalFlowRepository extends JpaRepository<ApprovalFlow, Long
            "LEFT JOIN FETCH wtr.project " +
            "LEFT JOIN FETCH af.leaveRequest lr " +
            "LEFT JOIN FETCH lr.applicant " +
+           "LEFT JOIN FETCH lr.project " +
            "LEFT JOIN FETCH af.businessTripRequest btr " +
            "LEFT JOIN FETCH btr.applicant " +
            "LEFT JOIN FETCH af.reimbursementRequest rr " +
@@ -182,6 +189,7 @@ public interface ApprovalFlowRepository extends JpaRepository<ApprovalFlow, Long
            "LEFT JOIN FETCH wtr.project " +
            "LEFT JOIN FETCH af.leaveRequest lr " +
            "LEFT JOIN FETCH lr.applicant " +
+           "LEFT JOIN FETCH lr.project " +
            "LEFT JOIN FETCH af.businessTripRequest btr " +
            "LEFT JOIN FETCH btr.applicant " +
            "LEFT JOIN FETCH af.reimbursementRequest rr " +
@@ -206,6 +214,7 @@ public interface ApprovalFlowRepository extends JpaRepository<ApprovalFlow, Long
            "LEFT JOIN FETCH wtr.project " +
            "LEFT JOIN FETCH af.leaveRequest lr " +
            "LEFT JOIN FETCH lr.applicant " +
+           "LEFT JOIN FETCH lr.project " +
            "LEFT JOIN FETCH af.businessTripRequest btr " +
            "LEFT JOIN FETCH btr.applicant " +
            "LEFT JOIN FETCH af.reimbursementRequest rr " +
@@ -246,6 +255,7 @@ public interface ApprovalFlowRepository extends JpaRepository<ApprovalFlow, Long
            "LEFT JOIN FETCH wtr.project " +
            "LEFT JOIN FETCH af.leaveRequest lr " +
            "LEFT JOIN FETCH lr.applicant " +
+           "LEFT JOIN FETCH lr.project " +
            "LEFT JOIN FETCH af.businessTripRequest btr " +
            "LEFT JOIN FETCH btr.applicant " +
            "LEFT JOIN FETCH af.reimbursementRequest rr " +
@@ -289,6 +299,7 @@ public interface ApprovalFlowRepository extends JpaRepository<ApprovalFlow, Long
            "LEFT JOIN FETCH wtr.project " +
            "LEFT JOIN FETCH af.leaveRequest lr " +
            "LEFT JOIN FETCH lr.applicant " +
+           "LEFT JOIN FETCH lr.project " +
            "LEFT JOIN FETCH af.businessTripRequest btr " +
            "LEFT JOIN FETCH btr.applicant " +
            "LEFT JOIN FETCH af.reimbursementRequest rr " +

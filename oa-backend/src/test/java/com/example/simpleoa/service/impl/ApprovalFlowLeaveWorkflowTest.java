@@ -6,6 +6,7 @@ import com.example.simpleoa.model.LeaveRequest;
 import com.example.simpleoa.model.LeaveStatus;
 import com.example.simpleoa.model.LeaveType;
 import com.example.simpleoa.model.PersonnelStatus;
+import com.example.simpleoa.model.Role;
 import com.example.simpleoa.model.User;
 import com.example.simpleoa.model.WorkTimeRecord;
 import com.example.simpleoa.repository.ApprovalFlowRepository;
@@ -344,6 +345,78 @@ class ApprovalFlowLeaveWorkflowTest {
         assertThrows(IllegalArgumentException.class,
                 () -> service.updateApprovalFlowStatus(19L, "UNKNOWN", "无效状态"));
         verify(approvalFlowRepository, never()).save(any());
+    }
+
+    @Test
+    void threeStageLeaveWorkflowRoutesManagerToLeaderThenHrAndSkipsDuplicateLeader() {
+        ReflectionTestUtils.setField(service, "threeStageLeaveEnabled", true);
+
+        Role swStaffRole = new Role();
+        swStaffRole.setName("ROLE_SOFTWARE_STAFF");
+        User applicant = user(1L);
+        applicant.setRoles(List.of(swStaffRole));
+
+        User pm = user(2L);
+        User swLeader = user(3L);
+        User hr = user(4L);
+
+        // 1. PM approves -> transitions to PENDING_LEADER_APPROVAL with swLeader
+        authenticate(pm);
+        LeaveRequest leave = leave(applicant, LeaveStatus.PENDING_MANAGER_APPROVAL);
+        ApprovalFlow pmFlow = flow(100L, leave, pm);
+        when(approvalFlowRepository.findByIdForUpdate(100L)).thenReturn(Optional.of(pmFlow));
+        when(approvalFlowRepository.findPendingByLeaveRequestIdForUpdate(20L)).thenReturn(List.of(pmFlow));
+        when(leaveRepository.findByIdForUpdate(20L)).thenReturn(Optional.of(leave));
+        when(userRepository.findByRoles_Name("ROLE_SOFTWARE_LEADER")).thenReturn(List.of(swLeader));
+        when(approvalFlowRepository.save(any(ApprovalFlow.class))).thenAnswer(call -> call.getArgument(0));
+
+        service.updateApprovalFlowStatus(100L, "APPROVED", "项目经理同意");
+        assertEquals(LeaveStatus.PENDING_LEADER_APPROVAL, leave.getStatus());
+        verify(approvalFlowRepository).save(argThat(next -> next != pmFlow && next.getApprover().getId().equals(3L)
+                && "PENDING".equals(next.getStatus())));
+
+        // 2. Leader approves -> transitions to PENDING_HR_APPROVAL with hr
+        authenticate(swLeader);
+        ApprovalFlow leaderFlow = flow(101L, leave, swLeader);
+        when(approvalFlowRepository.findByIdForUpdate(101L)).thenReturn(Optional.of(leaderFlow));
+        when(approvalFlowRepository.findPendingByLeaveRequestIdForUpdate(20L)).thenReturn(List.of(leaderFlow));
+        when(userRepository.findByRoles_Name("ROLE_HR_MANAGER")).thenReturn(List.of(hr));
+
+        service.updateApprovalFlowStatus(101L, "APPROVED", "侧领导同意");
+        assertEquals(LeaveStatus.PENDING_HR_APPROVAL, leave.getStatus());
+        verify(approvalFlowRepository).save(argThat(next -> next != leaderFlow && next.getApprover().getId().equals(4L)
+                && "PENDING".equals(next.getStatus())));
+
+        // 3. When first-stage approver IS already swLeader -> skips duplicate leader stage directly to HR
+        authenticate(swLeader);
+        LeaveRequest leaderAsFirstLeave = leave(applicant, LeaveStatus.PENDING_MANAGER_APPROVAL);
+        leaderAsFirstLeave.setId(21L);
+        ApprovalFlow firstLeaderFlow = flow(102L, leaderAsFirstLeave, swLeader);
+        when(approvalFlowRepository.findByIdForUpdate(102L)).thenReturn(Optional.of(firstLeaderFlow));
+        when(approvalFlowRepository.findPendingByLeaveRequestIdForUpdate(21L)).thenReturn(List.of(firstLeaderFlow));
+        when(leaveRepository.findByIdForUpdate(21L)).thenReturn(Optional.of(leaderAsFirstLeave));
+        when(userRepository.findByRoles_Name("ROLE_HARDWARE_LEADER")).thenReturn(List.of());
+
+        service.updateApprovalFlowStatus(102L, "APPROVED", "侧领导兼一审同意");
+        assertEquals(LeaveStatus.PENDING_HR_APPROVAL, leaderAsFirstLeave.getStatus());
+    }
+
+    @Test
+    void leaderStageCanRejectLeave() {
+        User applicant = user(1L);
+        User leader = user(3L);
+        authenticate(leader);
+
+        LeaveRequest leave = leave(applicant, LeaveStatus.PENDING_LEADER_APPROVAL);
+        ApprovalFlow leaderFlow = flow(103L, leave, leader);
+        when(approvalFlowRepository.findByIdForUpdate(103L)).thenReturn(Optional.of(leaderFlow));
+        when(approvalFlowRepository.findPendingByLeaveRequestIdForUpdate(20L)).thenReturn(List.of(leaderFlow));
+        when(leaveRepository.findByIdForUpdate(20L)).thenReturn(Optional.of(leave));
+        when(approvalFlowRepository.save(any(ApprovalFlow.class))).thenAnswer(call -> call.getArgument(0));
+
+        service.updateApprovalFlowStatus(103L, "REJECTED", "项目关键期暂缓");
+        assertEquals(LeaveStatus.REJECTED, leave.getStatus());
+        assertEquals("REJECTED", leaderFlow.getStatus());
     }
 
     private static LeaveRequest leave(User applicant, LeaveStatus status) {

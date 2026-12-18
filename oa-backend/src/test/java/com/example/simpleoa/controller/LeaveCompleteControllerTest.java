@@ -219,7 +219,7 @@ class LeaveCompleteControllerTest {
         mockMvc.perform(get("/api/leave/statistics/department").with(user("u").roles("USER")))
                 .andExpect(status().isForbidden());
 
-        for (String role : List.of("MANAGER", "HR", "HR_MANAGER", "ADMIN")) {
+        for (String role : List.of("MANAGER", "PROJECT_MANAGER", "SOFTWARE_LEADER", "HARDWARE_LEADER", "HR", "HR_MANAGER", "ADMIN")) {
             mockMvc.perform(get("/api/leave/approval-list").with(user("r").roles(role)))
                     .andExpect(status().isOk());
             mockMvc.perform(post("/api/leave/approve/5").param("comment", "同意").with(user("r").roles(role)).with(csrf()))
@@ -248,6 +248,32 @@ class LeaveCompleteControllerTest {
                 .andExpect(jsonPath("$.message").value("请假余额初始化成功"));
 
         verify(leaveService).initializeUserLeaveBalance(1L, 2026);
+    }
+
+    @Test
+    @WithMockUser(username = "staff", roles = {"USER"})
+    void applyLeave_forwardsOptionalProjectIdOnLeaveRequest() throws Exception {
+        LeaveRequest created = buildLeave(30L, LeaveStatus.PENDING_MANAGER_APPROVAL);
+        when(leaveService.applyLeave(any(LeaveRequest.class))).thenReturn(created);
+
+        String requestWithProject = """
+                {
+                  "leaveType": "ANNUAL_LEAVE",
+                  "startDate": "2026-06-01 09:00",
+                  "endDate": "2026-06-02 18:00",
+                  "reason": "家庭出游",
+                  "projectId": 88
+                }
+                """;
+
+        mockMvc.perform(post("/api/leave/apply")
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(requestWithProject))
+                .andExpect(status().isOk());
+
+        verify(leaveService).applyLeave(org.mockito.ArgumentMatchers.argThat(lr ->
+                lr.getProject() != null && Long.valueOf(88L).equals(lr.getProject().getId())));
     }
 
     private static LeaveRequest buildLeave(Long id, LeaveStatus status) {

@@ -1,11 +1,13 @@
 package com.example.simpleoa.repository;
 
+import com.example.simpleoa.converter.LeaveStatusConverter;
 import com.example.simpleoa.model.ApprovalFlow;
 import com.example.simpleoa.model.LeaveBalance;
 import com.example.simpleoa.model.LeaveBalanceAdjustment;
 import com.example.simpleoa.model.LeaveRequest;
 import com.example.simpleoa.model.LeaveStatus;
 import com.example.simpleoa.model.LeaveType;
+import com.example.simpleoa.model.Project;
 import com.example.simpleoa.model.Role;
 import com.example.simpleoa.model.User;
 import org.junit.jupiter.api.BeforeEach;
@@ -192,6 +194,55 @@ class LeaveWorkflowRepositoryTest {
 
         List<User> deptManagers = userRepository.findByDepartmentAndRoles_Name("R&D", "ROLE_MANAGER");
         assertThat(deptManagers).extracting(User::getId).containsExactly(manager.getId());
+    }
+
+    @Test
+    void leaveRequestWithProjectAndLeaderStatusPersistsAndFetchesEagerly() {
+        Project project = new Project();
+        project.setName("智慧园区一期");
+        project.setManager(manager);
+        entityManager.persist(project);
+
+        LeaveRequest projectLeave = new LeaveRequest();
+        projectLeave.setApplicant(applicant);
+        projectLeave.setProject(project);
+        projectLeave.setLeaveType(LeaveType.ANNUAL_LEAVE);
+        projectLeave.setStartDate(LocalDateTime.of(2026, 8, 1, 9, 0));
+        projectLeave.setEndDate(LocalDateTime.of(2026, 8, 2, 18, 0));
+        projectLeave.setLeaveDays(2.0);
+        projectLeave.setReason("项目制请假");
+        projectLeave.setStatus(LeaveStatus.PENDING_LEADER_APPROVAL);
+        entityManager.persist(projectLeave);
+
+        ApprovalFlow leaderFlow = new ApprovalFlow();
+        leaderFlow.setLeaveRequest(projectLeave);
+        leaderFlow.setApprover(manager);
+        leaderFlow.setRequestType("LEAVE");
+        leaderFlow.setStatus("PENDING");
+        leaderFlow.setCreateTime(new Date(3_000L));
+        entityManager.persist(leaderFlow);
+
+        entityManager.flush();
+        entityManager.clear();
+
+        List<LeaveRequest> leaves = leaveRepository.findByApplicantId(applicant.getId());
+        LeaveRequest loaded = leaves.stream()
+                .filter(lr -> lr.getId().equals(projectLeave.getId()))
+                .findFirst()
+                .orElseThrow();
+        assertThat(loaded.getStatus()).isEqualTo(LeaveStatus.PENDING_LEADER_APPROVAL);
+        assertThat(loaded.getProjectId()).isEqualTo(project.getId());
+        assertThat(loaded.getProjectName()).isEqualTo("智慧园区一期");
+
+        List<ApprovalFlow> approverFlows = approvalFlowRepository.findByApproverIdWithDetails(manager.getId());
+        ApprovalFlow loadedFlow = approverFlows.stream()
+                .filter(f -> f.getId().equals(leaderFlow.getId()))
+                .findFirst()
+                .orElseThrow();
+        assertThat(loadedFlow.getLeaveRequest().getProjectName()).isEqualTo("智慧园区一期");
+
+        LeaveStatusConverter converter = new LeaveStatusConverter();
+        assertThat(converter.convertToEntityAttribute("待领导审批")).isEqualTo(LeaveStatus.PENDING_LEADER_APPROVAL);
     }
 
     private User createUser(String username, String realName, String email, String department, List<Role> roles) {

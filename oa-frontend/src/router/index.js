@@ -306,13 +306,13 @@ const router = createRouter({
           path: 'workday-management',
           name: 'WorkdayManagement',
           component: () => import('@/views/WorkdayManagement.vue'),
-          meta: { requiresAuth: true, pageTitle: '工作日管理' }
+          meta: { requiresAuth: true, pageTitle: '工作日配置' }
         },
         {
           path: 'holiday-management',
           name: 'HolidayManagement',
           component: () => import('@/views/HolidayManagement.vue'),
-          meta: { requiresAuth: true, pageTitle: '节假日管理' }
+          meta: { requiresAuth: true, pageTitle: '节假日配置' }
         },
         {
           path: 'profile',
@@ -339,7 +339,7 @@ const routePermissionMap = {
   ProjectManagerTime: 'manager-time:view',
   LeaveManagement: 'leave:view',
   AnnualLeaveRuleManagement: 'annual-rule:view',
-  LeaveBalanceManagement: 'balance:view',
+  LeaveBalanceManagement: 'balance:adjust',
   TravelManagement: 'travel:view',
   Reimbursement: 'reimbursement:view',
   ReimbursementFinanceReview: 'reimbursement:finance_review',

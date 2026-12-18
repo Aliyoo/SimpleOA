@@ -50,14 +50,6 @@
               <el-icon><Calendar /></el-icon>
               <span>请假管理</span>
             </el-menu-item>
-            <el-menu-item index="/annual-leave-rules">
-              <el-icon><Setting /></el-icon>
-              <span>年假规则配置</span>
-            </el-menu-item>
-            <el-menu-item index="/leave-balance">
-              <el-icon><Wallet /></el-icon>
-              <span>假期余额管理</span>
-            </el-menu-item>
             <el-menu-item index="/travel-management">
               <el-icon><Position /></el-icon>
               <span>出差管理</span>
@@ -69,14 +61,6 @@
             <el-menu-item index="/approvals">
               <el-icon><Document /></el-icon>
               <span>审批管理</span>
-            </el-menu-item>
-            <el-menu-item index="/workday-management">
-              <el-icon><Calendar /></el-icon>
-              <span>工作日管理</span>
-            </el-menu-item>
-            <el-menu-item index="/holiday-management">
-              <el-icon><Calendar /></el-icon>
-              <span>节假日管理</span>
             </el-menu-item>
           </el-sub-menu>
 
@@ -113,6 +97,30 @@
             <el-menu-item index="/performance-management">
               <el-icon><DataAnalysis /></el-icon>
               <span>绩效管理</span>
+            </el-menu-item>
+          </el-sub-menu>
+
+          <!-- 配置管理模块 -->
+          <el-sub-menu index="config">
+            <template #title>
+              <el-icon><SetUp /></el-icon>
+              <span>配置管理</span>
+            </template>
+            <el-menu-item index="/annual-leave-rules">
+              <el-icon><Setting /></el-icon>
+              <span>年假规则配置</span>
+            </el-menu-item>
+            <el-menu-item index="/leave-balance">
+              <el-icon><Wallet /></el-icon>
+              <span>假期余额管理</span>
+            </el-menu-item>
+            <el-menu-item index="/workday-management">
+              <el-icon><Calendar /></el-icon>
+              <span>工作日配置</span>
+            </el-menu-item>
+            <el-menu-item index="/holiday-management">
+              <el-icon><Calendar /></el-icon>
+              <span>节假日配置</span>
             </el-menu-item>
           </el-sub-menu>
 
@@ -306,6 +314,7 @@ const {
   Bell,
   Notification,
   Tools,
+  SetUp,
   Menu
 } = ElementPlusIconsVue
 
@@ -408,6 +417,7 @@ const getIconComponent = (iconName) => {
     profile: ElementPlusIconsVue.User,
     oa: ElementPlusIconsVue.OfficeBuilding,
     pm: ElementPlusIconsVue.Folder,
+    config: ElementPlusIconsVue.SetUp,
     sys: ElementPlusIconsVue.Setting
   }
 

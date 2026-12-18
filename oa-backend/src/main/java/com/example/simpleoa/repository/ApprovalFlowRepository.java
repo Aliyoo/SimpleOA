@@ -1,5 +1,6 @@
 package com.example.simpleoa.repository;
 
+import com.example.simpleoa.dto.ApprovalListItemDTO;
 import com.example.simpleoa.model.ApprovalFlow;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -349,6 +350,89 @@ public interface ApprovalFlowRepository extends JpaRepository<ApprovalFlow, Long
            "     )" +
            ")")
     Page<ApprovalFlow> findByApproverIdWithFiltersPaged(
+            @Param("approverId") Long approverId,
+            @Param("startDate") Date startDate,
+            @Param("endDate") Date endDate,
+            @Param("requestType") String requestType,
+            @Param("status") String status,
+            @Param("projectId") Long projectId,
+            Pageable pageable);
+
+    // 优化：我的审批列表 DTO 投影分页查询，替代实体抓取。
+    // 只 SELECT 列表页所需标量字段并显式 LEFT JOIN，不抓取 af.approver，
+    // 避免实体序列化时懒加载关联（User.roles、Project.members 等）产生 N+1。
+    // 筛选语义与 findByApproverIdWithFiltersPaged 完全一致。
+    @Query(
+           value = "SELECT new com.example.simpleoa.dto.ApprovalListItemDTO(" +
+           "af.id, af.requestType, af.status, af.comment, af.createTime, af.updateTime, af.approvalTime, " +
+           "wtr.id, wtr.date, wtr.hours, wtr.workType, wtr.description, " +
+           "wtrUser.id, wtrUser.realName, wtrUser.username, wtrProject.id, wtrProject.name, " +
+           "lr.id, lr.status, lr.leaveType, lr.startDate, lr.endDate, lr.reason, lr.leaveDays, lr.comment, " +
+           "lrProject.id, lrProject.name, " +
+           "lrApplicant.id, lrApplicant.realName, lrApplicant.username, " +
+           "btr.id, btr.destination, btr.startDate, btr.endDate, btr.status, btr.purpose, btr.days, " +
+           "btrApplicant.id, btrApplicant.realName, btrApplicant.username, " +
+           "rr.id, rr.title, rr.totalAmount, rr.status, " +
+           "rrApplicant.id, rrApplicant.realName, rrApplicant.username, rrProject.id, rrProject.name) " +
+           "FROM ApprovalFlow af " +
+           "LEFT JOIN af.workTimeRecord wtr " +
+           "LEFT JOIN wtr.user wtrUser " +
+           "LEFT JOIN wtr.project wtrProject " +
+           "LEFT JOIN af.leaveRequest lr " +
+           "LEFT JOIN lr.applicant lrApplicant " +
+           "LEFT JOIN lr.project lrProject " +
+           "LEFT JOIN af.businessTripRequest btr " +
+           "LEFT JOIN btr.applicant btrApplicant " +
+           "LEFT JOIN af.reimbursementRequest rr " +
+           "LEFT JOIN rr.applicant rrApplicant " +
+           "LEFT JOIN rr.project rrProject " +
+           "WHERE af.approver.id = :approverId " +
+           "AND (:startDate IS NULL OR af.createTime >= :startDate) " +
+           "AND (:endDate IS NULL OR af.createTime <= :endDate) " +
+           "AND (:requestType IS NULL OR af.requestType = :requestType) " +
+           "AND (:status IS NULL OR af.status = :status) " +
+           "AND (:projectId IS NULL OR " +
+           "     (af.requestType = 'WORKTIME' AND wtrProject.id = :projectId)) " +
+           "AND (" +
+           "     af.requestType <> 'REIMBURSEMENT' OR " +
+           "     af.reimbursementRequest IS NULL OR " +
+           "     NOT EXISTS (" +
+           "         SELECT 1 FROM ApprovalFlow newer " +
+           "         WHERE newer.approver.id = af.approver.id " +
+           "         AND newer.requestType = af.requestType " +
+           "         AND newer.reimbursementRequest.id = af.reimbursementRequest.id " +
+           "         AND (" +
+           "             newer.createTime > af.createTime OR " +
+           "             (newer.createTime = af.createTime AND newer.id > af.id)" +
+           "         )" +
+           "     )" +
+           ") " +
+           "ORDER BY af.createTime DESC, af.id DESC",
+           countQuery = "SELECT COUNT(af) FROM ApprovalFlow af " +
+           "LEFT JOIN af.workTimeRecord wtr " +
+           "LEFT JOIN wtr.project wtrProject " +
+           "WHERE af.approver.id = :approverId " +
+           "AND (:startDate IS NULL OR af.createTime >= :startDate) " +
+           "AND (:endDate IS NULL OR af.createTime <= :endDate) " +
+           "AND (:requestType IS NULL OR af.requestType = :requestType) " +
+           "AND (:status IS NULL OR af.status = :status) " +
+           "AND (:projectId IS NULL OR " +
+           "     (af.requestType = 'WORKTIME' AND wtrProject.id = :projectId)) " +
+           "AND (" +
+           "     af.requestType <> 'REIMBURSEMENT' OR " +
+           "     af.reimbursementRequest IS NULL OR " +
+           "     NOT EXISTS (" +
+           "         SELECT 1 FROM ApprovalFlow newer " +
+           "         WHERE newer.approver.id = af.approver.id " +
+           "         AND newer.requestType = af.requestType " +
+           "         AND newer.reimbursementRequest.id = af.reimbursementRequest.id " +
+           "         AND (" +
+           "             newer.createTime > af.createTime OR " +
+           "             (newer.createTime = af.createTime AND newer.id > af.id)" +
+           "         )" +
+           "     )" +
+           ")")
+    Page<ApprovalListItemDTO> findApprovalListItemsPaged(
             @Param("approverId") Long approverId,
             @Param("startDate") Date startDate,
             @Param("endDate") Date endDate,

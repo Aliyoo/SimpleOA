@@ -1,5 +1,6 @@
 package com.example.simpleoa.service.impl;
 
+import com.example.simpleoa.dto.ApprovalListItemDTO;
 import com.example.simpleoa.model.*;
 import com.example.simpleoa.repository.ApprovalFlowRepository;
 import com.example.simpleoa.repository.LeaveBalanceRepository;
@@ -737,6 +738,17 @@ public class ApprovalFlowServiceImpl implements ApprovalFlowService {
             int page, int size) {
         Pageable pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "createTime"));
         return approvalFlowRepository.findByApproverIdWithFiltersPaged(
+                approverId, startDate, endDate, requestType, status, projectId, pageable);
+    }
+
+    @Override
+    public Page<ApprovalListItemDTO> getApprovalListItemsPaged(
+            Long approverId, Date startDate, Date endDate,
+            String requestType, String status, Long projectId,
+            int page, int size) {
+        // 排序已在 JPQL 中声明（createTime DESC, id DESC），Pageable 仅承担分页
+        Pageable pageable = PageRequest.of(page, size);
+        return approvalFlowRepository.findApprovalListItemsPaged(
                 approverId, startDate, endDate, requestType, status, projectId, pageable);
     }
 }

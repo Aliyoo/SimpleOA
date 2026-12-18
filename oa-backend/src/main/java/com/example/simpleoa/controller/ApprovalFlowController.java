@@ -1,5 +1,6 @@
 package com.example.simpleoa.controller;
 
+import com.example.simpleoa.dto.ApprovalListItemDTO;
 import com.example.simpleoa.model.*;
 import com.example.simpleoa.service.ApprovalFlowService;
 import com.example.simpleoa.service.UserService;
@@ -166,7 +167,7 @@ public class ApprovalFlowController {
     }
 
     @GetMapping("/my-approvals/paged")
-    public Page<ApprovalFlow> getMyApprovalsPaged(
+    public Page<ApprovalListItemDTO> getMyApprovalsPaged(
             @RequestParam(required = false) String requestType,
             @RequestParam(required = false) String status,
             @RequestParam(required = false) String startDate,
@@ -204,8 +205,8 @@ public class ApprovalFlowController {
                 throw new IllegalArgumentException("Invalid date format. Use yyyy-MM-dd");
             }
 
-            // 使用统一的分页查询方法，支持所有筛选条件
-            return approvalFlowService.getApprovalFlowsByApproverWithFiltersPaged(
+            // 使用列表投影分页查询，支持所有筛选条件，避免实体序列化 N+1
+            return approvalFlowService.getApprovalListItemsPaged(
                     approverId, start, end, requestType, status, projectId, page, size);
         }
 

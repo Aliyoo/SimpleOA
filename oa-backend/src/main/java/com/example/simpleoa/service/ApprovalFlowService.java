@@ -1,5 +1,6 @@
 package com.example.simpleoa.service;
 
+import com.example.simpleoa.dto.ApprovalListItemDTO;
 import com.example.simpleoa.model.*;
 import org.springframework.data.domain.Page;
 
@@ -98,6 +99,12 @@ public interface ApprovalFlowService {
 
     // 优化：统一的动态分页查询方法，支持所有筛选条件组合
     Page<ApprovalFlow> getApprovalFlowsByApproverWithFiltersPaged(
+            Long approverId, Date startDate, Date endDate,
+            String requestType, String status, Long projectId,
+            int page, int size);
+
+    // 优化：我的审批列表分页查询，返回列表投影 DTO，筛选条件同上
+    Page<ApprovalListItemDTO> getApprovalListItemsPaged(
             Long approverId, Date startDate, Date endDate,
             String requestType, String status, Long projectId,
             int page, int size);

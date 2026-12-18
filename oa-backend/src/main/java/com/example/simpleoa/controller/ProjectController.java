@@ -1,5 +1,6 @@
 package com.example.simpleoa.controller;
 
+import com.example.simpleoa.dto.ProjectOptionDTO;
 import com.example.simpleoa.model.BudgetExpense;
 import com.example.simpleoa.model.Project;
 import com.example.simpleoa.model.ProjectStatus;
@@ -71,6 +72,12 @@ public class ProjectController {
     @GetMapping
     public List<Project> getAllProjects() {
         return projectService.getAllProjects();
+    }
+
+    // 项目下拉选项：/options 为字面量路径，优先于 /{id} 匹配
+    @GetMapping("/options")
+    public List<ProjectOptionDTO> getProjectOptions() {
+        return projectService.getProjectOptions();
     }
 
     @GetMapping("/{id}")

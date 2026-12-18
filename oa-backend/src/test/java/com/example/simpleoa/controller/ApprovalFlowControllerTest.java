@@ -1,6 +1,7 @@
 package com.example.simpleoa.controller;
 
 import com.example.simpleoa.config.TestSecurityConfig;
+import com.example.simpleoa.dto.ApprovalListItemDTO;
 import com.example.simpleoa.model.*;
 import com.example.simpleoa.security.JwtAuthenticationFilter;
 import com.example.simpleoa.security.JwtTokenProvider;
@@ -12,6 +13,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.context.annotation.Import;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.http.MediaType;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.test.context.support.WithMockUser;
@@ -169,6 +172,48 @@ public class ApprovalFlowControllerTest {
                 .andExpect(jsonPath("$[0].reimbursementRequest.title").value("办公用品报销"))
                 .andExpect(jsonPath("$[0].reimbursementRequest.totalAmount").value(500.00))
                 .andExpect(jsonPath("$[0].reimbursementRequest.applicant.username").value("applicant"));
+    }
+
+    @Test
+    @WithMockUser(username = "approver", roles = {"USER"})
+    public void testGetMyApprovalsPagedReturnsListItems() throws Exception {
+        // 列表端点改为返回投影 DTO，JSON 结构与前端取值路径保持一致
+        ApprovalListItemDTO item = new ApprovalListItemDTO(
+                1L, "REIMBURSEMENT", "PENDING", null,
+                new Date(), null, null,
+                new ApprovalListItemDTO.WorkTimeRecordItem(9L, null, 8.0, "开发", "接口联调",
+                        new ApprovalListItemDTO.UserItem(2L, "申请人", "applicant"),
+                        new ApprovalListItemDTO.ProjectItem(1L, "测试项目")),
+                null, null,
+                new ApprovalListItemDTO.ReimbursementRequestItem(5L, "差旅费报销", new BigDecimal("1000.00"),
+                        ReimbursementStatus.PENDING_MANAGER_APPROVAL,
+                        new ApprovalListItemDTO.UserItem(2L, "申请人", "applicant"),
+                        new ApprovalListItemDTO.ProjectItem(1L, "测试项目")));
+
+        when(approvalFlowService.getApprovalListItemsPaged(1L, null, null, null, null, null, 0, 10))
+                .thenReturn(new PageImpl<>(List.of(item), PageRequest.of(0, 10), 1));
+
+        mockMvc.perform(get("/api/approval/my-approvals/paged")
+                        .param("page", "0")
+                        .param("size", "10")
+                        .with(user(mockUser))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].id").value(1))
+                .andExpect(jsonPath("$.content[0].requestType").value("REIMBURSEMENT"))
+                .andExpect(jsonPath("$.content[0].status").value("PENDING"))
+                .andExpect(jsonPath("$.content[0].workTimeRecord.project.name").value("测试项目"))
+                .andExpect(jsonPath("$.content[0].workTimeRecord.user.realName").value("申请人"))
+                .andExpect(jsonPath("$.content[0].workTimeRecord.workType").value("开发"))
+                .andExpect(jsonPath("$.content[0].workTimeRecord.description").value("接口联调"))
+                .andExpect(jsonPath("$.content[0].reimbursementRequest.title").value("差旅费报销"))
+                .andExpect(jsonPath("$.content[0].reimbursementRequest.totalAmount").value(1000.00))
+                .andExpect(jsonPath("$.content[0].reimbursementRequest.applicant.realName").value("申请人"))
+                .andExpect(jsonPath("$.content[0].reimbursementRequest.status").value("PENDING_MANAGER_APPROVAL"))
+                .andExpect(jsonPath("$.totalElements").value(1));
+
+        verify(approvalFlowService).getApprovalListItemsPaged(1L, null, null, null, null, null, 0, 10);
     }
 
     @Test

@@ -1,5 +1,6 @@
 package com.example.simpleoa.repository;
 
+import com.example.simpleoa.dto.ProjectOptionDTO;
 import com.example.simpleoa.model.Project;
 import com.example.simpleoa.model.ProjectStatus;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -94,4 +95,10 @@ public interface ProjectRepository extends JpaRepository<Project, Long> {
         ORDER BY p.id
         """, nativeQuery = true)
     List<Object[]> findProjectSummariesByManagerForBatchFill(@Param("managerId") Long managerId);
+
+    /**
+     * 下拉选项用的轻量投影：只查 id/name，不加载 members/tasks 等关联集合。
+     */
+    @Query("SELECT new com.example.simpleoa.dto.ProjectOptionDTO(p.id, p.name) FROM Project p ORDER BY p.id")
+    List<ProjectOptionDTO> findProjectOptions();
 }

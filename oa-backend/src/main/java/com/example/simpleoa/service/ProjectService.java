@@ -1,5 +1,6 @@
 package com.example.simpleoa.service;
 
+import com.example.simpleoa.dto.ProjectOptionDTO;
 import com.example.simpleoa.model.Project;
 import com.example.simpleoa.model.ProjectStatus;
 import com.example.simpleoa.model.Task;
@@ -245,6 +246,13 @@ public class ProjectService {
     @Cacheable(cacheNames = "project:list", key = "'all'")
     public List<Project> getAllProjects() {
         return projectRepository.findAll();
+    }
+
+    /**
+     * 项目下拉选项：只返回 id/name 的轻量列表，供筛选控件使用。
+     */
+    public List<ProjectOptionDTO> getProjectOptions() {
+        return projectRepository.findProjectOptions();
     }
 
     public Project getProjectById(Long id) {

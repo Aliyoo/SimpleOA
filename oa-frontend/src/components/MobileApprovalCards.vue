@@ -27,7 +27,7 @@
         </dl>
 
         <footer class="mobile-approval-card__actions">
-          <el-button size="small" @click="$emit('view', approval)">查看</el-button>
+          <el-button v-if="canView(approval)" size="small" @click="$emit('view', approval)">查看</el-button>
           <template v-if="canAct(approval)">
             <el-button size="small" type="success" @click="$emit('approve', approval)">同意</el-button>
             <el-button
@@ -104,6 +104,14 @@ const getDisplayStatus = (approval) => approval.leaveRequest?.status || approval
 const getStatusText = (status) => props.requestType === 'LEAVE' ? (status === 'PENDING' ? '待审批' : formatLeaveStatus(status)) : ({ DRAFT: '草稿', PENDING: '待审批', PENDING_MANAGER_APPROVAL: '待项目经理审批', PENDING_LEADER_APPROVAL: '待领导审批', PENDING_FINANCE_REVIEW: '待财务审查', APPROVED: '已通过', RETURNED: '已驳回待修改', REJECTED: '已拒绝' })[status] || status
 
 const getStatusTagType = (status) => props.requestType === 'LEAVE' ? (status === 'PENDING' ? 'warning' : getLeaveStatusTagType(status)) : ({ DRAFT: 'info', PENDING: 'warning', PENDING_MANAGER_APPROVAL: 'warning', PENDING_LEADER_APPROVAL: 'warning', PENDING_FINANCE_REVIEW: 'warning', APPROVED: 'success', RETURNED: 'warning', REJECTED: 'danger' })[status] || 'info'
+
+const canView = (approval) => {
+  if (approval.requestType === 'REIMBURSEMENT') return !!approval.reimbursementRequest?.id
+  if (approval.requestType === 'WORKTIME') return !!approval.workTimeRecord
+  if (approval.requestType === 'LEAVE') return !!approval.leaveRequest
+  if (approval.requestType === 'BUSINESS_TRIP') return !!approval.businessTripRequest
+  return false
+}
 
 const canAct = (approval) => {
   if (approval.status !== 'PENDING') return false

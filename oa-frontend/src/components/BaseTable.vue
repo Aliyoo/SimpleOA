@@ -190,6 +190,7 @@
         :width="actionColumnWidth"
         :fixed="actionColumnFixed"
         :align="actionColumnAlign"
+        :show-overflow-tooltip="false"
       >
         <template #default="scope">
           <slot name="action" :row="scope.row" :column="scope.column" :$index="scope.$index">

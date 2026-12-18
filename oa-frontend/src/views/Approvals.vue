@@ -67,7 +67,7 @@
       <!-- TAB区域 -->
       <el-tabs v-model="activeTab" @tab-change="handleTabChange">
         <!-- 工时审批 -->
-        <el-tab-pane label="工时审批" name="WORKTIME">
+        <el-tab-pane label="工时审批" name="WORKTIME" lazy>
           <div class="oa-table-card">
             <BaseTable
               class="desktop-approval-table"
@@ -77,7 +77,7 @@
               :show-selection="true"
               :selectable="isSelectable"
               :show-action-column="true"
-              action-column-width="180"
+              action-column-width="240"
               action-column-fixed="right"
               :current-page="currentPage"
               :page-size="pageSize"
@@ -114,7 +114,7 @@
                 {{ formatDateTime(row.createTime) }}
               </template>
               <template #action="{ row }">
-                <el-button size="small" @click="handleView(row)">查看</el-button>
+                <el-button v-if="canView(row)" size="small" @click="handleView(row)">查看</el-button>
                 <el-button v-if="row.status === 'PENDING'" size="small" type="success" @click="handleApprove(row)"
                   >同意</el-button
                 >
@@ -144,7 +144,7 @@
         </el-tab-pane>
 
         <!-- 请假审批 -->
-        <el-tab-pane label="请假审批" name="LEAVE">
+        <el-tab-pane label="请假审批" name="LEAVE" lazy>
           <div class="oa-table-card">
             <BaseTable
               class="desktop-approval-table"
@@ -154,7 +154,7 @@
               :show-selection="true"
               :selectable="isSelectable"
               :show-action-column="true"
-              action-column-width="180"
+              action-column-width="240"
               action-column-fixed="right"
               :current-page="currentPage"
               :page-size="pageSize"
@@ -196,7 +196,7 @@
                 {{ formatDateTime(row.createTime) }}
               </template>
               <template #action="{ row }">
-                <el-button size="small" @click="handleView(row)">查看</el-button>
+                <el-button v-if="canView(row)" size="small" @click="handleView(row)">查看</el-button>
                 <el-button v-if="isApprovalActionable(row)" size="small" type="success" @click="handleApprove(row)"
                   >同意</el-button
                 >
@@ -226,7 +226,7 @@
         </el-tab-pane>
 
         <!-- 出差审批 -->
-        <el-tab-pane label="出差审批" name="BUSINESS_TRIP">
+        <el-tab-pane label="出差审批" name="BUSINESS_TRIP" lazy>
           <div class="oa-table-card">
             <BaseTable
               class="desktop-approval-table"
@@ -236,7 +236,7 @@
               :show-selection="true"
               :selectable="isSelectable"
               :show-action-column="true"
-              action-column-width="180"
+              action-column-width="240"
               action-column-fixed="right"
               :current-page="currentPage"
               :page-size="pageSize"
@@ -273,7 +273,7 @@
                 {{ formatDateTime(row.createTime) }}
               </template>
               <template #action="{ row }">
-                <el-button size="small" @click="handleView(row)">查看</el-button>
+                <el-button v-if="canView(row)" size="small" @click="handleView(row)">查看</el-button>
                 <el-button v-if="row.status === 'PENDING'" size="small" type="success" @click="handleApprove(row)"
                   >同意</el-button
                 >
@@ -303,7 +303,7 @@
         </el-tab-pane>
 
         <!-- 报销审批 -->
-        <el-tab-pane label="报销审批" name="REIMBURSEMENT">
+        <el-tab-pane label="报销审批" name="REIMBURSEMENT" lazy>
           <div class="oa-table-card">
             <BaseTable
               class="desktop-approval-table"
@@ -313,7 +313,7 @@
               :show-selection="true"
               :selectable="isSelectable"
               :show-action-column="true"
-              action-column-width="260"
+              action-column-width="340"
               action-column-fixed="right"
               :current-page="currentPage"
               :page-size="pageSize"
@@ -355,7 +355,7 @@
                 {{ formatDateTime(row.createTime) }}
               </template>
               <template #action="{ row }">
-                <el-button size="small" @click="handleView(row)">查看</el-button>
+                <el-button v-if="canView(row)" size="small" @click="handleView(row)">查看</el-button>
                 <el-button v-if="row.status === 'PENDING'" size="small" type="success" @click="handleApprove(row)"
                   >同意</el-button
                 >
@@ -397,19 +397,38 @@
       :reimbursement="currentApprovalDetail"
       @close="closeDetailDialog"
     />
+
+    <!-- 工时/请假/出差详情弹框 -->
+    <ApprovalDetailDialog
+      v-if="genericDetailVisible"
+      :visible="genericDetailVisible"
+      :approval="currentGenericDetail"
+      @close="closeGenericDetailDialog"
+    />
   </div>
 </template>
 
 <script setup>
-import { ref, computed, onMounted, defineAsyncComponent } from 'vue'
+import { ref, onMounted, defineAsyncComponent } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import api from '../utils/axios'
 import { BaseTable, MobileApprovalCards } from '../components'
-import { formatMoney, formatDate, formatReimbursementStatus, getReimbursementStatusTagType, formatLeaveType, formatLeaveStatus, getLeaveStatusTagType } from '../utils/format.js'
+import {
+  formatMoney,
+  formatDate,
+  formatReimbursementStatus,
+  getReimbursementStatusTagType,
+  formatLeaveType,
+  formatLeaveStatus,
+  getLeaveStatusTagType,
+  formatApprovalFlowStatus as getStatusText,
+  getApprovalFlowStatusTagType as getStatusTagType
+} from '../utils/format.js'
 
 // 懒加载组件
 const ReimbursementDetail = defineAsyncComponent(() => import('./ReimbursementDetail.vue'))
+const ApprovalDetailDialog = defineAsyncComponent(() => import('../components/ApprovalDetailDialog.vue'))
 
 const router = useRouter()
 const approvals = ref([])
@@ -502,54 +521,11 @@ const dateShortcuts = [
   }
 ]
 
-// 根据筛选条件过滤审批列表
-const filteredApprovals = computed(() => {
-  let result = [...approvals.value]
-
-  // 按审批类型筛选
-  if (filterForm.value.requestType) {
-    result = result.filter((item) => item.requestType === filterForm.value.requestType)
-  }
-
-  // 按状态筛选
-  if (filterForm.value.status) {
-    result = result.filter((item) => item.status === filterForm.value.status)
-  }
-
-  // 按日期范围筛选
-  if (filterForm.value.dateRange && filterForm.value.dateRange.length === 2) {
-    const startDate = new Date(filterForm.value.dateRange[0])
-    const endDate = new Date(filterForm.value.dateRange[1])
-    endDate.setHours(23, 59, 59, 999) // 设置为当天结束时间
-
-    result = result.filter((item) => {
-      const createTime = new Date(item.createTime)
-      return createTime >= startDate && createTime <= endDate
-    })
-  }
-
-  // 按项目筛选（仅工时审批）
-  if (filterForm.value.projectId && filterForm.value.requestType === 'WORKTIME') {
-    result = result.filter(
-      (item) =>
-        item.workTimeRecord &&
-        item.workTimeRecord.project &&
-        item.workTimeRecord.project.id === filterForm.value.projectId
-    )
-  }
-
-  // 更新总数
-  totalCount.value = result.length
-
-  // 分页处理
-  const startIndex = (currentPage.value - 1) * pageSize.value
-  const endIndex = startIndex + pageSize.value
-
-  return result.slice(startIndex, endIndex)
-})
-
 // 获取审批列表（使用后端分页）
+// 请求序号保护：并发/快速切换时只接受最新一次请求的响应，过期响应直接丢弃且不改 loading
+let approvalsRequestSeq = 0
 const fetchApprovals = async () => {
+  const seq = ++approvalsRequestSeq
   loading.value = true
   try {
     // 构建查询参数
@@ -575,24 +551,37 @@ const fetchApprovals = async () => {
     // 使用分页端点
     const response = await api.get('/api/approval/my-approvals/paged', { params })
 
+    // 过期响应直接丢弃，不更新数据也不改 loading（由最新请求负责收尾）
+    if (seq !== approvalsRequestSeq) {
+      return
+    }
+
     // 更新数据
     approvals.value = response.data.content
     totalCount.value = response.data.totalElements
 
     // 审批数据加载成功
   } catch (error) {
+    if (seq !== approvalsRequestSeq) {
+      return
+    }
     console.error('获取审批列表失败:', error)
     ElMessage.error('获取审批列表失败: ' + error.message)
   } finally {
-    loading.value = false
+    if (seq === approvalsRequestSeq) {
+      loading.value = false
+    }
   }
 }
 
-// 获取项目列表（用于筛选）
+// 获取项目列表（用于筛选，仅工时审批 Tab 需要，已加载则不重复请求）
 const fetchProjects = async () => {
+  if (activeTab.value !== 'WORKTIME' || projects.value.length > 0) {
+    return
+  }
   try {
     // 尝试获取项目列表
-    const response = await api.get('/api/projects')
+    const response = await api.get('/api/projects/options')
     projects.value = response.data
     // 成功获取项目列表
   } catch (error) {
@@ -645,6 +634,17 @@ const handleCreate = () => {
 const detailDialogVisible = ref(false)
 const currentApprovalDetail = ref(null)
 const detailLoading = ref(false)
+const genericDetailVisible = ref(false)
+const currentGenericDetail = ref(null)
+
+// 是否可查看详情：对应业务单数据齐全时才显示「查看」按钮
+const canView = (row) => {
+  if (row.requestType === 'REIMBURSEMENT') return !!row.reimbursementRequest?.id
+  if (row.requestType === 'WORKTIME') return !!row.workTimeRecord
+  if (row.requestType === 'LEAVE') return !!row.leaveRequest
+  if (row.requestType === 'BUSINESS_TRIP') return !!row.businessTripRequest
+  return false
+}
 
 const handleView = async (approval) => {
   if (approval.requestType === 'REIMBURSEMENT' && approval.reimbursementRequest) {
@@ -665,8 +665,16 @@ const handleView = async (approval) => {
     } finally {
       detailLoading.value = false
     }
+  } else if (
+    approval.requestType === 'WORKTIME' ||
+    approval.requestType === 'LEAVE' ||
+    approval.requestType === 'BUSINESS_TRIP'
+  ) {
+    // 工时/请假/出差详情直接展示列表行数据，不额外请求
+    currentGenericDetail.value = approval
+    genericDetailVisible.value = true
   } else {
-    ElMessage.warning('查看功能目前仅支持报销审批')
+    return
   }
 }
 
@@ -674,6 +682,12 @@ const handleView = async (approval) => {
 const closeDetailDialog = () => {
   detailDialogVisible.value = false
   currentApprovalDetail.value = null
+}
+
+// 关闭通用详情对话框
+const closeGenericDetailDialog = () => {
+  genericDetailVisible.value = false
+  currentGenericDetail.value = null
 }
 
 const handleApprove = async (approval) => {
@@ -950,40 +964,6 @@ const getRequestTypeText = (requestType) => {
   return typeMap[requestType] || requestType
 }
 
-// 辅助函数，用于获取状态文本
-const getStatusText = (status) => {
-  const statusMap = {
-    DRAFT: '草稿',
-    PENDING: '待审批',
-    PENDING_MANAGER_APPROVAL: '待项目经理审批',
-    PENDING_LEADER_APPROVAL: '待领导审批',
-    PENDING_HR_APPROVAL: '待人事审批',
-    CANCELLED: '已撤回',
-    PENDING_FINANCE_REVIEW: '待财务审查',
-    APPROVED: '已通过',
-    RETURNED: '已驳回待修改',
-    REJECTED: '已拒绝'
-  }
-  return statusMap[status] || status
-}
-
-// 辅助函数，用于获取状态标签类型
-const getStatusTagType = (status) => {
-  const typeMap = {
-    DRAFT: 'info',
-    PENDING: 'warning',
-    PENDING_MANAGER_APPROVAL: 'warning',
-    PENDING_LEADER_APPROVAL: 'warning',
-    PENDING_HR_APPROVAL: 'warning',
-    CANCELLED: 'info',
-    PENDING_FINANCE_REVIEW: 'warning',
-    APPROVED: 'success',
-    RETURNED: 'warning',
-    REJECTED: 'danger'
-  }
-  return typeMap[status] || 'info'
-}
-
 // 获取实际状态（报销审批显示报销单状态，其他显示审批流程状态）
 const getActualStatus = (row) => {
   if (row.requestType === 'REIMBURSEMENT' && row.reimbursementRequest) {
@@ -1022,8 +1002,9 @@ const handleTabChange = (tabName) => {
     filterForm.value.projectId = ''
   }
 
-  // 切换TAB后重新获取数据
+  // 切换TAB后重新获取数据；切回工时 Tab 且项目列表未加载时顺带加载
   fetchApprovals()
+  fetchProjects()
 
   // 切换TAB
 }

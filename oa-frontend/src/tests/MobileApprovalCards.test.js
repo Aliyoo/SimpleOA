@@ -128,4 +128,55 @@ describe('MobileApprovalCards', () => {
       expect(buttonTexts).not.toContain('拒绝')
     }
   })
+
+  it('报销审批缺少 reimbursementRequest 时不渲染查看按钮', () => {
+    const brokenApproval = {
+      id: 30,
+      status: 'PENDING',
+      createTime: '2026-09-01T09:00:00',
+      requestType: 'REIMBURSEMENT'
+    }
+
+    const wrapper = mountCards({ approvals: [brokenApproval] })
+    const buttonTexts = wrapper.findAll('button').map((b) => b.text())
+    expect(buttonTexts).not.toContain('查看')
+    expect(buttonTexts).toContain('同意')
+    expect(buttonTexts).toContain('拒绝')
+  })
+
+  it('工时与出差卡片业务单存在时正常渲染查看按钮', () => {
+    const worktimeApproval = {
+      id: 31,
+      status: 'PENDING',
+      createTime: '2026-09-01T09:00:00',
+      requestType: 'WORKTIME',
+      workTimeRecord: {
+        id: 40,
+        date: '2026-09-01',
+        hours: 8,
+        user: { realName: '张三' },
+        project: { name: '项目甲' }
+      }
+    }
+    const tripApproval = {
+      id: 32,
+      status: 'PENDING',
+      createTime: '2026-09-02T09:00:00',
+      requestType: 'BUSINESS_TRIP',
+      businessTripRequest: {
+        id: 41,
+        destination: '上海',
+        startDate: '2026-09-03',
+        endDate: '2026-09-05',
+        applicant: { realName: '李四' }
+      }
+    }
+
+    const wrapper = mountCards({
+      approvals: [worktimeApproval, tripApproval],
+      requestType: 'WORKTIME'
+    })
+    const viewButtons = wrapper.findAll('button').filter((b) => b.text() === '查看')
+    expect(viewButtons).toHaveLength(2)
+  })
 })

@@ -67,9 +67,9 @@
           <el-option label="设计阶段" :value="'DESIGN'"></el-option>
           <el-option label="开发阶段" :value="'DEVELOPMENT'"></el-option>
           <el-option label="终验阶段" :value="'ACCEPTANCE'"></el-option>
-          <el-option label="已完成" :value="'COMPLETED'"></el-option>
+          <el-option label="正常结项" :value="'COMPLETED'"></el-option>
           <el-option label="已取消" :value="'CANCELLED'"></el-option>
-          <el-option label="已结项" :value="'CLOSED'"></el-option>
+          <el-option label="中途关闭" :value="'CLOSED'"></el-option>
         </el-select>
       </el-form-item>
       <el-form-item label="优先级" prop="priority">

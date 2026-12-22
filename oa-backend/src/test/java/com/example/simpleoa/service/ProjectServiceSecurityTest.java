@@ -17,6 +17,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import java.util.Date;
 import java.util.Optional;
 
 class ProjectServiceSecurityTest {
@@ -78,6 +79,41 @@ class ProjectServiceSecurityTest {
         assertEquals(1, saved.getTasks().size());
         assertTrue(saved.getTasks().stream().anyMatch(task -> task.getId().equals(11L)));
         assertTrue(saved.getTasks().stream().noneMatch(task -> task.getId().equals(99L)));
+    }
+
+    @Test
+    void createProjectNormalizesServerControlledFormalLifecycleFields() {
+        Project project = new Project();
+        project.setIsFormal(true);
+        project.setChangeTime(new Date());
+        when(projectRepository.save(any(Project.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        Project saved = projectService.createProject(project);
+
+        assertEquals(false, saved.getIsFormal());
+        assertNull(saved.getChangeTime());
+    }
+
+    @Test
+    void updateProjectPreservesFormalLifecycleAndBudgetFields() {
+        Date changeTime = new Date();
+        Project existingProject = new Project();
+        existingProject.setId(7L);
+        existingProject.setIsFormal(true);
+        existingProject.setChangeTime(changeTime);
+        existingProject.setTotalBudget(120000.0);
+
+        Project updateRequest = new Project();
+        updateRequest.setId(7L);
+
+        when(projectRepository.findById(7L)).thenReturn(Optional.of(existingProject));
+        when(projectRepository.save(any(Project.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        Project saved = projectService.updateProject(updateRequest);
+
+        assertEquals(true, saved.getIsFormal());
+        assertEquals(changeTime, saved.getChangeTime());
+        assertEquals(120000.0, saved.getTotalBudget());
     }
 
     @Test

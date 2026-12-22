@@ -18,7 +18,8 @@
           <el-form-item label="项目状态">
             <el-select v-model="searchForm.status" placeholder="请选择状态" clearable style="width: 200px" aria-label="项目状态">
               <el-option label="已取消" value="CANCELLED"></el-option>
-              <el-option label="已结项" value="CLOSED"></el-option>
+              <el-option label="正常结项" value="COMPLETED"></el-option>
+              <el-option label="中途关闭" value="CLOSED"></el-option>
               <el-option label="需求阶段" value="REQUIREMENT"></el-option>
               <el-option label="设计阶段" value="DESIGN"></el-option>
               <el-option label="开发阶段" value="DEVELOPMENT"></el-option>
@@ -478,9 +479,9 @@ const formatStatus = (row, col, status) => {
     DESIGN: '设计阶段',
     DEVELOPMENT: '开发阶段',
     ACCEPTANCE: '终验阶段',
-    COMPLETED: '已完成',
+    COMPLETED: '正常结项',
     CANCELLED: '已取消',
-    CLOSED: '已结项'
+    CLOSED: '中途关闭'
   }
   return statusMap[status] || status;
 }

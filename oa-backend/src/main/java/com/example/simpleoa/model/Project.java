@@ -24,8 +24,22 @@ public class Project {
 
     private String priority = "0";
 
-    /** 项目类型 */
+    /**
+     * 项目类型。当前读写 canonical 仍是既有 type 列；V33 的 project_type 尚未承载运行数据，
+     * 后续实现硬件/软件/服务分类时再单独设计语义迁移。
+     */
+    @Column(name = "type")
     private String type = "0";
+
+    @Column(name = "total_budget")
+    private Double totalBudget;
+
+    @Column(name = "is_formal", nullable = false)
+    private Boolean isFormal = false;
+
+    @Column(name = "change_time")
+    @Temporal(TemporalType.TIMESTAMP)
+    private Date changeTime;
 
     private Date startDate;
 

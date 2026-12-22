@@ -24,8 +24,21 @@ public class Project {
 
     private String priority = "0";
 
-    /** 项目类型 */
+    /**
+     * 项目类型。数据库 canonical 字段为 project_type；API 字段仍沿用 type 以避免前端契约变化。
+     */
+    @Column(name = "project_type")
     private String type = "0";
+
+    @Column(name = "total_budget")
+    private Double totalBudget;
+
+    @Column(name = "is_formal", nullable = false)
+    private Boolean isFormal = false;
+
+    @Column(name = "change_time")
+    @Temporal(TemporalType.TIMESTAMP)
+    private Date changeTime;
 
     private Date startDate;
 

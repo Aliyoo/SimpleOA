@@ -11,6 +11,9 @@ import com.example.simpleoa.service.PersonnelSelectionService;
 import com.example.simpleoa.service.UserService;
 import com.example.simpleoa.service.UserStatusAuditService;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -186,14 +189,16 @@ public class UserController {
     @PatchMapping("/{id:\\d+}/personnel-status")
     public User updatePersonnelStatus(@PathVariable Long id, 
                                      @RequestBody PersonnelStatusUpdateDTO updateDTO) {
-        // 获取当前用户ID作为操作者（在实际应用中应从认证上下文获取）
-        Long operatorId = 1L; // 临时硬编码，实际应从SecurityContext获取
-        
-        return userService.updatePersonnelStatus(id, updateDTO.getStatus(), 
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        if (authentication == null || !(authentication.getPrincipal() instanceof User operator)) {
+            throw new AccessDeniedException("无法识别当前操作者");
+        }
+
+        return userService.updatePersonnelStatus(id, updateDTO.getStatus(),
                                                updateDTO.getReason(),
                                                updateDTO.getResignationReason(),
                                                updateDTO.getResignationDate(),
-                                               operatorId);
+                                               operator.getId());
     }
 
     /**

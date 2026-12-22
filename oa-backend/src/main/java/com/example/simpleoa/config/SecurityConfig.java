@@ -4,6 +4,7 @@ import com.example.simpleoa.security.JwtAuthenticationFilter;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
@@ -22,6 +23,26 @@ import java.util.List;
 @EnableWebSecurity
 @EnableMethodSecurity
 public class    SecurityConfig {
+
+    private static final String[] ADMIN_RESOURCE_PATHS = {
+        "/api/roles", "/api/roles/**", "/api/permissions", "/api/permissions/**"
+    };
+    private static final String[] FINANCE_RESOURCE_PATHS = {
+        "/api/payment", "/api/payment/**", "/api/collections", "/api/collections/**"
+    };
+    private static final String[] PROJECT_WRITE_PATHS = {
+        "/api/projects", "/api/projects/*", "/api/projects/*/members/**",
+        "/api/projects/*/tasks/**", "/api/projects/*/status"
+    };
+    private static final String[] BUDGET_WRITE_PATHS = {
+        "/api/budgets", "/api/budgets/**"
+    };
+    private static final String[] OUTSOURCING_WRITE_PATHS = {
+        "/api/outsourcing", "/api/outsourcing/**"
+    };
+    private static final String[] PERFORMANCE_WRITE_PATHS = {
+        "/api/performance", "/api/performance/**"
+    };
 
     private final JwtAuthenticationFilter jwtAuthenticationFilter;
     private final List<String> extraAllowedOriginPatterns;
@@ -46,6 +67,58 @@ public class    SecurityConfig {
                 // 明确允许公共访问端点
                 .requestMatchers("/api/auth/login").permitAll()
                 .requestMatchers("/api/auth/logout").permitAll()
+
+                // P0 安全止血：高风险管理与财务接口在后端强制角色控制
+                // 用户、角色、权限、系统配置管理
+                .requestMatchers(HttpMethod.POST, "/api/users", "/api/users/register").hasAnyRole("ADMIN", "HR_MANAGER", "HR")
+                .requestMatchers(HttpMethod.PUT, "/api/users/**").hasAnyRole("ADMIN", "HR_MANAGER", "HR")
+                .requestMatchers(HttpMethod.PATCH, "/api/users/**").hasAnyRole("ADMIN", "HR_MANAGER", "HR")
+                .requestMatchers(HttpMethod.DELETE, "/api/users/**").hasAnyRole("ADMIN", "HR_MANAGER", "HR")
+                .requestMatchers(HttpMethod.POST, ADMIN_RESOURCE_PATHS).hasRole("ADMIN")
+                .requestMatchers(HttpMethod.PUT, ADMIN_RESOURCE_PATHS).hasRole("ADMIN")
+                .requestMatchers(HttpMethod.PATCH, ADMIN_RESOURCE_PATHS).hasRole("ADMIN")
+                .requestMatchers(HttpMethod.DELETE, ADMIN_RESOURCE_PATHS).hasRole("ADMIN")
+                .requestMatchers("/api/system-config", "/api/system-config/**").hasRole("ADMIN")
+
+                // 回款/收款数据：综合部与管理员可写，管理角色可读
+                .requestMatchers(HttpMethod.POST, FINANCE_RESOURCE_PATHS).hasAnyRole("FINANCE", "ADMIN")
+                .requestMatchers(HttpMethod.PUT, FINANCE_RESOURCE_PATHS).hasAnyRole("FINANCE", "ADMIN")
+                .requestMatchers(HttpMethod.PATCH, FINANCE_RESOURCE_PATHS).hasAnyRole("FINANCE", "ADMIN")
+                .requestMatchers(HttpMethod.DELETE, FINANCE_RESOURCE_PATHS).hasAnyRole("FINANCE", "ADMIN")
+                .requestMatchers(FINANCE_RESOURCE_PATHS).hasAnyRole("FINANCE", "ADMIN", "MANAGER", "PROJECT_MANAGER")
+
+                // 报销财务审查：财务/管理员专属
+                .requestMatchers(HttpMethod.POST, "/api/oa/reimbursement/*/finance-review").hasAnyRole("FINANCE", "ADMIN")
+                .requestMatchers(HttpMethod.GET, "/api/oa/reimbursement/finance-review-pending", "/api/oa/reimbursement/finance-statistics").hasAnyRole("FINANCE", "ADMIN")
+
+                // 预算写操作：保留读取给报销等登录场景，写操作至少要求管理/财务角色
+                .requestMatchers(HttpMethod.POST, BUDGET_WRITE_PATHS).hasAnyRole("ADMIN", "FINANCE", "MANAGER", "PROJECT_MANAGER")
+                .requestMatchers(HttpMethod.PUT, BUDGET_WRITE_PATHS).hasAnyRole("ADMIN", "FINANCE", "MANAGER", "PROJECT_MANAGER")
+                .requestMatchers(HttpMethod.PATCH, BUDGET_WRITE_PATHS).hasAnyRole("ADMIN", "FINANCE", "MANAGER", "PROJECT_MANAGER")
+                .requestMatchers(HttpMethod.DELETE, BUDGET_WRITE_PATHS).hasAnyRole("ADMIN", "FINANCE", "MANAGER", "PROJECT_MANAGER")
+
+                // 外包与绩效奖金：至少限制为管理/财务/HR 角色，奖金发放仅财务或管理员
+                .requestMatchers(HttpMethod.POST, OUTSOURCING_WRITE_PATHS).hasAnyRole("ADMIN", "FINANCE", "MANAGER", "PROJECT_MANAGER")
+                .requestMatchers(HttpMethod.PUT, OUTSOURCING_WRITE_PATHS).hasAnyRole("ADMIN", "FINANCE", "MANAGER", "PROJECT_MANAGER")
+                .requestMatchers(HttpMethod.PATCH, OUTSOURCING_WRITE_PATHS).hasAnyRole("ADMIN", "FINANCE", "MANAGER", "PROJECT_MANAGER")
+                .requestMatchers(HttpMethod.DELETE, OUTSOURCING_WRITE_PATHS).hasAnyRole("ADMIN", "FINANCE", "MANAGER", "PROJECT_MANAGER")
+                .requestMatchers(HttpMethod.POST, "/api/performance/bonuses/**", "/api/performance/distribute").hasAnyRole("FINANCE", "ADMIN")
+                .requestMatchers(HttpMethod.PUT, "/api/performance/bonuses/**").hasAnyRole("FINANCE", "ADMIN")
+                .requestMatchers(HttpMethod.PATCH, "/api/performance/bonuses/**").hasAnyRole("FINANCE", "ADMIN")
+                .requestMatchers(HttpMethod.DELETE, "/api/performance/bonuses/**").hasAnyRole("FINANCE", "ADMIN")
+                .requestMatchers(HttpMethod.POST, PERFORMANCE_WRITE_PATHS).hasAnyRole("ADMIN", "HR_MANAGER", "HR", "MANAGER")
+                .requestMatchers(HttpMethod.PUT, PERFORMANCE_WRITE_PATHS).hasAnyRole("ADMIN", "HR_MANAGER", "HR", "MANAGER")
+                .requestMatchers(HttpMethod.PATCH, PERFORMANCE_WRITE_PATHS).hasAnyRole("ADMIN", "HR_MANAGER", "HR", "MANAGER")
+                .requestMatchers(HttpMethod.DELETE, PERFORMANCE_WRITE_PATHS).hasAnyRole("ADMIN", "HR_MANAGER", "HR", "MANAGER")
+
+                // 项目结构性变更：普通员工不应直接创建/调整项目结构；项目本体删除仅限管理员
+                // /batch/members 是按 ID 批量查询成员的读取接口，不能因为使用 POST 而被误判为写操作
+                .requestMatchers(HttpMethod.POST, "/api/projects/batch/members").authenticated()
+                .requestMatchers(HttpMethod.DELETE, "/api/projects/*").hasRole("ADMIN")
+                .requestMatchers(HttpMethod.DELETE, "/api/projects/*/members/**", "/api/projects/*/tasks/**").hasAnyRole("ADMIN", "MANAGER", "PROJECT_MANAGER")
+                .requestMatchers(HttpMethod.POST, PROJECT_WRITE_PATHS).hasAnyRole("ADMIN", "MANAGER", "PROJECT_MANAGER")
+                .requestMatchers(HttpMethod.PUT, PROJECT_WRITE_PATHS).hasAnyRole("ADMIN", "MANAGER", "PROJECT_MANAGER")
+
                 // 需要认证的API路径
                 .requestMatchers("/api/auth/me").authenticated()
                 .requestMatchers("/api/projects/**").authenticated()

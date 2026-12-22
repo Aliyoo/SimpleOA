@@ -226,7 +226,7 @@ const configRules = {
 
 const fetchConfigs = async () => {
   try {
-    const response = await api.get('/api/system/configs')
+    const response = await api.get('/api/system-config')
     configs.value = response.data
     const uniqueCategories = [...new Set(response.data.map((c) => c.category).filter(Boolean))]
     categories.value = uniqueCategories.sort()
@@ -286,10 +286,10 @@ const submitConfigForm = async () => {
         payload.isEditable = Boolean(payload.isEditable)
 
         if (payload.id) {
-          await api.put(`/api/system/configs/${payload.id}`, payload)
+          await api.put(`/api/system-config/${payload.id}`, payload)
           ElMessage.success('配置更新成功')
         } else {
-          await api.post('/api/system/configs', payload)
+          await api.post('/api/system-config', payload)
           ElMessage.success('配置创建成功')
         }
         configDialogVisible.value = false
@@ -310,7 +310,7 @@ const handleDeleteConfig = async (config) => {
   }
   try {
     await ElMessageBox.confirm(`确定删除配置 "${config.configKey}"?`, '提示', { type: 'warning' })
-    await api.delete(`/api/system/configs/${config.id}`)
+    await api.delete(`/api/system-config/${config.id}`)
     ElMessage.success('删除成功')
     fetchConfigs()
   } catch (error) {
@@ -323,7 +323,7 @@ const handleDeleteConfig = async (config) => {
 const handleInitializeConfig = async () => {
   try {
     await ElMessageBox.confirm('确定要初始化默认配置吗？这将覆盖现有部分配置。', '提示', { type: 'warning' })
-    await api.post('/api/system/configs/initialize')
+    await api.post('/api/system-config/initialize')
     ElMessage.success('默认配置初始化成功')
     fetchConfigs()
   } catch (error) {
@@ -392,7 +392,7 @@ const saveCategoryConfigs = async () => {
     })
 
     if (hasChanges) {
-      await api.put('/api/system/configs/batch', updates)
+      await api.patch('/api/system-config/batch', updates)
       ElMessage.success(`"${selectedCategory.value}" 分类配置已保存`)
       await fetchConfigs()
     } else {

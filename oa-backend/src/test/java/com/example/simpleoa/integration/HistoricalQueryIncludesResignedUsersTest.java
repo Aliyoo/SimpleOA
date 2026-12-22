@@ -4,9 +4,12 @@ import com.example.simpleoa.dto.PersonnelFilterDTO;
 import com.example.simpleoa.model.*;
 import com.example.simpleoa.repository.*;
 import com.example.simpleoa.service.PersonnelSelectionService;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.cache.Cache;
+import org.springframework.cache.CacheManager;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -47,6 +50,21 @@ class HistoricalQueryIncludesResignedUsersTest {
 
     @Autowired
     private PersonnelSelectionService personnelSelectionService;
+
+    @Autowired
+    private CacheManager cacheManager;
+
+    @BeforeEach
+    void clearPersonnelFilterCache() {
+        Cache cache = cacheManager.getCache("user:filter");
+        if (cache != null) {
+            try {
+                cache.clear();
+            } catch (RuntimeException ignored) {
+                // 测试环境未启动 Redis 时，缓存注解会按配置降级为直接查询
+            }
+        }
+    }
 
     /**
      * Property 4: 历史查询包含离职用户记录 - 人员筛选器测试

@@ -85,11 +85,11 @@ public class ProjectPermissionEvaluator {
             return false;
         }
 
-        // 管理员和项目经理可以创建项目
+        // 管理员和项目经理可以创建项目；不使用模糊角色名匹配，避免自定义角色被隐式放大权限
         return hasRole(user, "ROLE_ADMIN") ||
                hasRole(user, "ROLE_PROJECT_MANAGER") ||
-               hasRole(user, "项目经理") ||
-               hasAnyManagementRole(user);
+               hasRole(user, "ROLE_MANAGER") ||
+               hasRole(user, "项目经理");
     }
 
     /**
@@ -193,28 +193,6 @@ public class ProjectPermissionEvaluator {
             return null;
         }
         return roleName.startsWith("ROLE_") ? roleName : "ROLE_" + roleName;
-    }
-
-    /**
-     * 检查用户是否有管理角色
-     * @param user 用户
-     * @return 是否有管理角色
-     */
-    private boolean hasAnyManagementRole(User user) {
-        if (user.getRoles() == null) {
-            return false;
-        }
-
-        return user.getRoles().stream()
-            .anyMatch(role -> {
-                String roleName = role.getName();
-                return roleName != null && (
-                    roleName.contains("经理") ||
-                    roleName.contains("管理") ||
-                    roleName.toLowerCase(java.util.Locale.ROOT).contains("manager") ||
-                    roleName.toLowerCase(java.util.Locale.ROOT).contains("admin")
-                );
-            });
     }
 
     /**

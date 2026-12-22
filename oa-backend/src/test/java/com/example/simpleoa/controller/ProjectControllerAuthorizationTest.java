@@ -108,6 +108,17 @@ class ProjectControllerAuthorizationTest {
         assertTrue(evaluator.canManageBudget(finance, project));
     }
 
+
+    @Test
+    void customRoleWithManagerInNameDoesNotImplicitlyCreateProjects() {
+        Role customRole = new Role();
+        customRole.setName("ASSISTANT_MANAGER");
+        User user = user(3L);
+        user.setRoles(List.of(customRole));
+
+        assertFalse(new ProjectPermissionEvaluator().canCreateProject(user));
+    }
+
     private User user(Long id) {
         User user = new User();
         user.setId(id);

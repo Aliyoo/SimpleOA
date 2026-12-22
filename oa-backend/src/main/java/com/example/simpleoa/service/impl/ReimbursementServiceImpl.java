@@ -206,6 +206,10 @@ public class ReimbursementServiceImpl implements ReimbursementService {
             request.getStatus() != ReimbursementStatus.RETURNED) {
             throw new IllegalStateException("只有草稿或被驳回待修改的报销申请可以提交审批,当前状态: " + request.getStatus());
         }
+
+        if (isTerminalProject(request.getProject()) && !Boolean.TRUE.equals(request.getHistoricalCorrection())) {
+            throw new RuntimeException("项目已关闭或结项，未登记历史补录的报销不能提交审批");
+        }
         
         // 验证预算可用性
         if (!checkBudgetAvailability(id)) {

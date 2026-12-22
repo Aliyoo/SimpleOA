@@ -134,6 +134,20 @@ class ReimbursementServiceTerminalCorrectionTest {
     }
 
     @Test
+    void terminalProjectDraftWithoutCorrectionCannotBeSubmittedForApproval() {
+        User user = ordinaryUser();
+        Project project = projectWithStatus(ProjectStatus.COMPLETED);
+        ReimbursementRequest existing = existingDraftInProject(project);
+        existing.setApplicant(user);
+        when(userRepository.findById(11L)).thenReturn(Optional.of(user));
+        when(reimbursementRequestRepository.findById(99L)).thenReturn(Optional.of(existing));
+
+        assertThrows(RuntimeException.class, () -> reimbursementService.submitForApproval(99L, 11L));
+
+        verify(reimbursementRequestRepository, never()).save(any(ReimbursementRequest.class));
+    }
+
+    @Test
     void ordinaryUserCannotMoveTerminalProjectReimbursementToActiveProject() {
         User user = ordinaryUser();
         Project terminalProject = projectWithStatus(ProjectStatus.COMPLETED);

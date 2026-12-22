@@ -44,8 +44,10 @@ public class ReimbursementController {
     }
 
     @PutMapping("/{id}")
-    public ResponseEntity<ApiResponse<ReimbursementRequest>> updateReimbursement(@PathVariable Long id, @RequestBody ReimbursementRequestDTO dto) {
-        ReimbursementRequest updated = reimbursementService.updateReimbursement(id, dto);
+    public ResponseEntity<ApiResponse<ReimbursementRequest>> updateReimbursement(@PathVariable Long id,
+                                                                                 @RequestBody ReimbursementRequestDTO dto,
+                                                                                 @AuthenticationPrincipal User currentUser) {
+        ReimbursementRequest updated = reimbursementService.updateReimbursement(id, dto, currentUser.getId());
         return ResponseEntity.ok(ApiResponse.success("报销申请已更新", updated));
     }
 

@@ -21,6 +21,8 @@ public class ReimbursementRequestDTO {
     private LocalDate tripEnd; // 出差结束日期
     private List<ReimbursementItemDTO> items;
     private List<Attachment> attachments;
+    private Boolean historicalCorrection;
+    private String correctionReason;
 
     // Fields that might be part of a DTO but are often set/derived server-side
     // private BigDecimal totalAmount; // Usually calculated on the server

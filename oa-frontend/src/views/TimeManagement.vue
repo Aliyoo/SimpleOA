@@ -641,7 +641,7 @@ const fetchProjects = async (forceRefresh = false) => {
   try {
     // 获取当前用户参与的项目列表（已结项项目不可填报，直接过滤掉）
     const response = await api.get(`/api/projects/user/${currentUser.value.id}`)
-    projectList.value = (response.data || []).filter((project) => project.status !== 'CLOSED')
+    projectList.value = (response.data || []).filter((project) => !['CLOSED', 'COMPLETED'].includes(project.status))
     console.log('获取到用户参与的项目列表:', projectList.value)
 
     // 更新加载状态

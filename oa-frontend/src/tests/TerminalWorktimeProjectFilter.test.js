@@ -1,0 +1,11 @@
+import { describe, expect, it } from 'vitest'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+
+const timeManagementSource = readFileSync(resolve(__dirname, '../views/TimeManagement.vue'), 'utf8')
+
+describe('terminal project worktime entry', () => {
+  it('filters both closed and completed projects from worktime entry', () => {
+    expect(timeManagementSource).toContain("!['CLOSED', 'COMPLETED'].includes(project.status)")
+  })
+})

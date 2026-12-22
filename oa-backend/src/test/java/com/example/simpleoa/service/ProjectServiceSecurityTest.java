@@ -168,6 +168,31 @@ class ProjectServiceSecurityTest {
     }
 
     @Test
+    void updateProjectRejectsMemberChangesInSameRequestThatCompletesProject() {
+        User oldMember = new User();
+        oldMember.setId(1L);
+        User newMember = new User();
+        newMember.setId(2L);
+
+        Project existingProject = new Project();
+        existingProject.setId(7L);
+        existingProject.setStatus(ProjectStatus.IN_PROGRESS);
+        existingProject.getMembers().add(oldMember);
+
+        Project updateRequest = new Project();
+        updateRequest.setId(7L);
+        updateRequest.setStatus(ProjectStatus.COMPLETED);
+        updateRequest.getMembers().add(newMember);
+
+        when(projectRepository.findById(7L)).thenReturn(Optional.of(existingProject));
+        when(userRepository.findById(2L)).thenReturn(Optional.of(newMember));
+
+        assertThrows(RuntimeException.class, () -> projectService.updateProject(updateRequest));
+
+        verify(projectRepository, never()).save(any(Project.class));
+    }
+
+    @Test
     void addMemberRejectsCompletedProject() {
         Project project = new Project();
         project.setId(7L);

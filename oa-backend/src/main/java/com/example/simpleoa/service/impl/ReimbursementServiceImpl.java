@@ -129,17 +129,17 @@ public class ReimbursementServiceImpl implements ReimbursementService {
         applyTripInfo(request, dto);
 
         // Handle Project association update. 已关联终态项目的报销单本身也属于受控对象。
-        Project projectToValidate = null;
         Project newProject = null;
         if (dto.getProjectId() != null) {
             newProject = projectRepository.findById(dto.getProjectId())
                     .orElseThrow(() -> new RuntimeException("Project not found for ID: " + dto.getProjectId()));
-            projectToValidate = newProject;
-        } else {
-            projectToValidate = request.getProject();
         }
-        if (projectToValidate != null) {
-            validateProjectAllowsReimbursement(projectToValidate, historicalCorrection);
+        if (request.getProject() != null) {
+            validateProjectAllowsReimbursement(request.getProject(), historicalCorrection);
+        }
+        if (newProject != null && (request.getProject() == null
+                || !newProject.getId().equals(request.getProject().getId()))) {
+            validateProjectAllowsReimbursement(newProject, historicalCorrection);
         }
 
         if (newProject != null) {

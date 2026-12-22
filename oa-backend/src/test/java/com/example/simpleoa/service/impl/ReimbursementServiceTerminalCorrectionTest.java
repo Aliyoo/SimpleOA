@@ -106,6 +106,23 @@ class ReimbursementServiceTerminalCorrectionTest {
     }
 
     @Test
+    void ordinaryUserCannotMoveTerminalProjectReimbursementToActiveProject() {
+        User user = ordinaryUser();
+        Project terminalProject = projectWithStatus(ProjectStatus.COMPLETED);
+        Project activeProject = projectWithStatus(ProjectStatus.IN_PROGRESS);
+        activeProject.setId(8L);
+        ReimbursementRequest existing = existingDraftInProject(terminalProject);
+        ReimbursementRequestDTO dto = dtoForProject(8L);
+        when(userRepository.findById(11L)).thenReturn(Optional.of(user));
+        when(reimbursementRequestRepository.findById(99L)).thenReturn(Optional.of(existing));
+        when(projectRepository.findById(8L)).thenReturn(Optional.of(activeProject));
+
+        assertThrows(RuntimeException.class, () -> reimbursementService.updateReimbursement(99L, dto, 11L));
+
+        verify(reimbursementRequestRepository, never()).save(any(ReimbursementRequest.class));
+    }
+
+    @Test
     void adminCanCorrectExistingTerminalProjectReimbursementWithReason() {
         User admin = adminUser();
         Project project = projectWithStatus(ProjectStatus.COMPLETED);

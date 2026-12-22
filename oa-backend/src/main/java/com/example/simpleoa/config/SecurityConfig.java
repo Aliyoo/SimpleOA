@@ -111,13 +111,13 @@ public class    SecurityConfig {
                 .requestMatchers(HttpMethod.PATCH, PERFORMANCE_WRITE_PATHS).hasAnyRole("ADMIN", "HR_MANAGER", "HR", "MANAGER")
                 .requestMatchers(HttpMethod.DELETE, PERFORMANCE_WRITE_PATHS).hasAnyRole("ADMIN", "HR_MANAGER", "HR", "MANAGER")
 
-                // 项目结构性变更：普通员工不应直接创建/调整项目结构；项目本体删除仅限管理员
+                // 项目写操作先要求登录；具体创建/管理/删除权限由 ProjectController 使用 ProjectPermissionEvaluator 做对象级判断
                 // /batch/members 是按 ID 批量查询成员的读取接口，不能因为使用 POST 而被误判为写操作
                 .requestMatchers(HttpMethod.POST, "/api/projects/batch/members").authenticated()
-                .requestMatchers(HttpMethod.DELETE, "/api/projects/*").hasRole("ADMIN")
-                .requestMatchers(HttpMethod.DELETE, "/api/projects/*/members/**", "/api/projects/*/tasks/**").hasAnyRole("ADMIN", "MANAGER", "PROJECT_MANAGER")
-                .requestMatchers(HttpMethod.POST, PROJECT_WRITE_PATHS).hasAnyRole("ADMIN", "MANAGER", "PROJECT_MANAGER")
-                .requestMatchers(HttpMethod.PUT, PROJECT_WRITE_PATHS).hasAnyRole("ADMIN", "MANAGER", "PROJECT_MANAGER")
+                .requestMatchers(HttpMethod.DELETE, "/api/projects/*").authenticated()
+                .requestMatchers(HttpMethod.DELETE, "/api/projects/*/members/**", "/api/projects/*/tasks/**").authenticated()
+                .requestMatchers(HttpMethod.POST, PROJECT_WRITE_PATHS).authenticated()
+                .requestMatchers(HttpMethod.PUT, PROJECT_WRITE_PATHS).authenticated()
 
                 // 需要认证的API路径
                 .requestMatchers("/api/auth/me").authenticated()

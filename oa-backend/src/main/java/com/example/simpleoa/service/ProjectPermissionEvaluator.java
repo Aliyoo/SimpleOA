@@ -175,9 +175,19 @@ public class ProjectPermissionEvaluator {
      * @return 是否有该角色
      */
     private boolean hasRole(User user, String roleName) {
-        return user.getRoles() != null &&
-               user.getRoles().stream()
-                   .anyMatch(role -> roleName.equals(role.getName()));
+        if (user.getRoles() == null || roleName == null) {
+            return false;
+        }
+        String expected = normalizeRoleName(roleName);
+        return user.getRoles().stream()
+                   .anyMatch(role -> role != null && expected.equals(normalizeRoleName(role.getName())));
+    }
+
+    private String normalizeRoleName(String roleName) {
+        if (roleName == null) {
+            return null;
+        }
+        return roleName.startsWith("ROLE_") ? roleName : "ROLE_" + roleName;
     }
 
     /**
@@ -196,8 +206,8 @@ public class ProjectPermissionEvaluator {
                 return roleName != null && (
                     roleName.contains("经理") ||
                     roleName.contains("管理") ||
-                    roleName.contains("Manager") ||
-                    roleName.contains("Admin")
+                    roleName.toLowerCase(java.util.Locale.ROOT).contains("manager") ||
+                    roleName.toLowerCase(java.util.Locale.ROOT).contains("admin")
                 );
             });
     }

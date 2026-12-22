@@ -12,7 +12,7 @@
               <el-form :model="timeReportForm" label-width="100px" class="report-form">
                 <el-form-item label="项目名称" prop="project">
                   <el-select v-model="timeReportForm.project.id" placeholder="请选择项目">
-                    <el-option v-for="project in projectList" :key="project.id" :label="project.name"
+                    <el-option v-for="project in worktimeEntryProjects" :key="project.id" :label="project.name"
                       :value="project.id" />
                   </el-select>
                   <div v-if="projectList.length === 0" class="form-item-hint">
@@ -443,7 +443,7 @@
 
 <script setup>
 import { APP_CONFIG } from '../utils/config.js'
-import { ref, reactive, onMounted, watch } from 'vue'
+import { ref, reactive, computed, onMounted, watch } from 'vue'
 import api from '../utils/axios.js'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import * as echarts from 'echarts'
@@ -543,6 +543,9 @@ const timeReportForm = reactive({
 })
 
 const projectList = ref([])
+const worktimeEntryProjects = computed(() =>
+  projectList.value.filter((project) => !['CLOSED', 'COMPLETED'].includes(project.status))
+)
 const approvalList = ref([])
 const statisticsData = ref([])
 const selectedProjectId = ref('') // 默认为空字符串，表示所有项目
@@ -641,7 +644,7 @@ const fetchProjects = async (forceRefresh = false) => {
   try {
     // 获取当前用户参与的项目列表（已结项项目不可填报，直接过滤掉）
     const response = await api.get(`/api/projects/user/${currentUser.value.id}`)
-    projectList.value = (response.data || []).filter((project) => !['CLOSED', 'COMPLETED'].includes(project.status))
+    projectList.value = response.data || []
     console.log('获取到用户参与的项目列表:', projectList.value)
 
     // 更新加载状态
@@ -1310,7 +1313,7 @@ const generateBatchTable = async () => {
     })
 
     // 检查项目列表
-    if (!projectList.value || projectList.value.length === 0) {
+    if (!worktimeEntryProjects.value || worktimeEntryProjects.value.length === 0) {
       console.warn('项目列表为空，尝试获取项目数据')
 
       // 检查是否已经达到最大重试次数
@@ -1332,7 +1335,7 @@ const generateBatchTable = async () => {
       try {
         await fetchProjects(true) // 强制刷新项目列表
 
-        if (projectList.value && projectList.value.length > 0) {
+        if (worktimeEntryProjects.value && worktimeEntryProjects.value.length > 0) {
           console.log('成功获取项目列表，继续生成表格')
           buildBatchProjects(dates)
           batchState.value.isEmpty = false
@@ -1516,12 +1519,12 @@ const loadSubmittedWorkTime = async () => {
 
 // 辅助函数：构建批量项目数据
 const buildBatchProjects = (dates) => {
-  console.log('构建批量项目数据，项目数量:', projectList.value.length)
+  console.log('构建批量项目数据，项目数量:', worktimeEntryProjects.value.length)
 
   // 清空原始数据映射
   originalWorkTimeData.value.clear()
 
-  batchProjects.value = projectList.value.map((project) => {
+  batchProjects.value = worktimeEntryProjects.value.map((project) => {
     const hours = {}
     const projectOriginalData = {}
 
@@ -2006,7 +2009,7 @@ const retryFetchProjects = async () => {
   await fetchProjects(true)
 
   // 如果获取成功，重新生成批量表格
-  if (projectList.value && projectList.value.length > 0) {
+  if (worktimeEntryProjects.value && worktimeEntryProjects.value.length > 0) {
     await generateBatchTable()
   }
 }
@@ -2103,7 +2106,7 @@ onMounted(async () => {
 })
 
 watch(activeTab, async (newTab) => {
-  if (newTab === 'batch' && projectList.value.length > 0) {
+  if (newTab === 'batch' && worktimeEntryProjects.value.length > 0) {
     await initBatchDateRange()
   } else if (newTab === 'approval') {
     fetchApprovalList()

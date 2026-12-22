@@ -42,6 +42,19 @@ class ProjectServiceSecurityTest {
         verifyNoInteractions(projectRepository);
     }
 
+
+    @Test
+    void createProjectRejectsExistingTaskReferences() {
+        Project project = new Project();
+        Task existingTask = new Task();
+        existingTask.setId(99L);
+        project.getTasks().add(existingTask);
+
+        assertThrows(IllegalArgumentException.class, () -> projectService.createProject(project));
+
+        verifyNoInteractions(projectRepository);
+    }
+
     @Test
     void updateProjectKeepsExistingTasksInsteadOfTrustingRequestPayload() {
         Task existingTask = new Task();

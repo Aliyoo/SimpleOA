@@ -50,6 +50,17 @@ public class ProjectService {
         if (project.getId() != null) {
             throw new IllegalArgumentException("创建项目时不能指定项目ID");
         }
+        if (project.getTasks() != null) {
+            for (Task task : project.getTasks()) {
+                if (task == null) {
+                    continue;
+                }
+                if (task.getId() != null) {
+                    throw new IllegalArgumentException("创建项目时不能关联已存在的任务");
+                }
+                task.setProject(project);
+            }
+        }
         logger.info("Creating new project: {}", project.getName());
 
         try {

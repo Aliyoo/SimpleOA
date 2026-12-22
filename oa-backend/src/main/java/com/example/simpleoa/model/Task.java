@@ -1,5 +1,6 @@
 package com.example.simpleoa.model;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Data;
@@ -28,5 +29,6 @@ public class Task {
     private User assignee;
 
     @ManyToOne
+    @JsonIgnoreProperties({"tasks"})
     private Project project;
 }

@@ -26,6 +26,9 @@ public class TaskServiceImpl implements TaskService {
     @Override
     @Transactional
     public Task createTask(Task task) {
+        if (task.getId() != null) {
+            throw new IllegalArgumentException("创建任务时不能指定任务ID");
+        }
         if (task.getProject() != null && task.getProject().getId() != null) {
             Project project = projectRepository.findById(task.getProject().getId())
                     .orElseThrow(() -> new EntityNotFoundException("Project not found"));

@@ -47,6 +47,9 @@ public class WorkTimeService {
     }
 
     public WorkTimeRecord submitWorkTime(WorkTimeRecord workTimeRecord, User currentUser) {
+        if (workTimeRecord.getId() != null) {
+            throw new IllegalArgumentException("工时创建请求不能携带既有记录ID");
+        }
         Project project = null;
         if (workTimeRecord.getProject() != null && workTimeRecord.getProject().getId() != null) {
             project = projectService.getProjectById(workTimeRecord.getProject().getId());

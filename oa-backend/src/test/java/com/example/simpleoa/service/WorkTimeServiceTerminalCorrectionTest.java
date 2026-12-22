@@ -38,6 +38,17 @@ class WorkTimeServiceTerminalCorrectionTest {
     }
 
     @Test
+    void singleSubmissionRejectsPresetIdSoCreateCannotOverwriteExistingRecord() {
+        Project project = projectWithStatus(ProjectStatus.IN_PROGRESS);
+        WorkTimeRecord record = workTimeRecord(project);
+        record.setId(99L);
+
+        assertThrows(IllegalArgumentException.class, () -> workTimeService.submitWorkTime(record, ordinaryUser()));
+
+        verify(workTimeRecordRepository, never()).save(any(WorkTimeRecord.class));
+    }
+
+    @Test
     void completedProjectRejectsOrdinaryWorkTimeSubmission() {
         Project project = projectWithStatus(ProjectStatus.COMPLETED);
         WorkTimeRecord record = workTimeRecord(project);

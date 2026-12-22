@@ -367,7 +367,7 @@ watch(
 const saveCategoryConfigs = async () => {
   savingCategoryConfigs.value = true
   let hasChanges = false
-  const updates = []
+  const updates = {}
 
   try {
     const originalConfigs = configs.value.filter((c) => c.category === selectedCategory.value)
@@ -382,11 +382,7 @@ const saveCategoryConfigs = async () => {
       }
 
       if (formValueAsString !== String(originalValue)) {
-        updates.push({
-          id: config.id,
-          configKey: config.configKey,
-          configValue: formValueAsString
-        })
+        updates[config.configKey] = formValueAsString
         hasChanges = true
       }
     })

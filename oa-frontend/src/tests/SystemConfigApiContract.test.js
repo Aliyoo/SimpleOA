@@ -20,5 +20,7 @@ describe('SystemConfig API contract', () => {
 
   it('uses PATCH for batch updates to match the backend', () => {
     expect(source).toContain("api.patch('/api/system-config/batch', updates)")
+    expect(source).toContain('const updates = {}')
+    expect(source).toContain('updates[config.configKey] = formValueAsString')
   })
 })

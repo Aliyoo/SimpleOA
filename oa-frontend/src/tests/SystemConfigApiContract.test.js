@@ -18,6 +18,11 @@ describe('SystemConfig API contract', () => {
     expect(productionEnv).toMatch(/^VITE_API_BASE_URL=\/$/m)
   })
 
+
+  it('refreshes category form values when configs reload', () => {
+    expect(source).toContain('[selectedCategory, configs]')
+  })
+
   it('uses PATCH for batch updates to match the backend', () => {
     expect(source).toContain("api.patch('/api/system-config/batch', updates)")
     expect(source).toContain('const updates = {}')

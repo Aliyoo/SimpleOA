@@ -340,8 +340,8 @@ const handleCategorySelect = (index) => {
 }
 
 watch(
-  selectedCategory,
-  (newCategory) => {
+  [selectedCategory, configs],
+  ([newCategory]) => {
     Object.keys(categoryConfigForm).forEach((key) => delete categoryConfigForm[key])
 
     if (!newCategory || !configs.value) {

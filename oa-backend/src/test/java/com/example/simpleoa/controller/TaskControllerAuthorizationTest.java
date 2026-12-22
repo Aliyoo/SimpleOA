@@ -10,11 +10,13 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.core.context.SecurityContextHolder;
 
 import java.util.List;
 import java.util.Map;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
@@ -106,6 +108,21 @@ class TaskControllerAuthorizationTest {
         assertThrows(AccessDeniedException.class, () -> taskController.deleteTask(Map.of("id", 11L)));
 
         verify(taskService, never()).deleteTask(11L);
+    }
+
+    @Test
+    void presetTaskIdRejectionReturnsBadRequest() {
+        User manager = user(42L);
+        Project project = projectManagedBy(manager);
+        Task task = taskInProject(7L);
+        task.setId(99L);
+        authenticate(manager);
+        when(projectService.getProjectById(7L)).thenReturn(project);
+        when(taskService.createTask(task)).thenThrow(new IllegalArgumentException("创建任务时不能指定任务ID"));
+
+        var response = taskController.createTask(task);
+
+        assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
     }
 
     private User user(Long id) {

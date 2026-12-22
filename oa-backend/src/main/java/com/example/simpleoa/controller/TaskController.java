@@ -42,6 +42,8 @@ public class TaskController {
         try {
             Task saved = taskService.createTask(task);
             return ResponseEntity.ok(saved);
+        } catch (IllegalArgumentException e) {
+            return badRequest("Failed to create task", e);
         } catch (Exception e) {
             return internalError("Failed to create task", e);
         }
@@ -142,6 +144,13 @@ public class TaskController {
             throw new AccessDeniedException("无法识别当前操作者");
         }
         return user;
+    }
+
+    private ResponseEntity<Map<String, String>> badRequest(String error, Exception exception) {
+        Map<String, String> errorResponse = new HashMap<>();
+        errorResponse.put("error", error);
+        errorResponse.put("message", exception.getMessage());
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(errorResponse);
     }
 
     private ResponseEntity<Map<String, String>> internalError(String error, Exception exception) {

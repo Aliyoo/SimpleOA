@@ -74,6 +74,34 @@ class ReimbursementServiceTerminalCorrectionTest {
     }
 
     @Test
+    void adminCannotMarkActiveProjectReimbursementAsHistoricalCorrection() {
+        User admin = adminUser();
+        Project project = projectWithStatus(ProjectStatus.IN_PROGRESS);
+        ReimbursementRequestDTO dto = dtoForProject(project.getId());
+        dto.setHistoricalCorrection(true);
+        dto.setCorrectionReason("误用补录标识");
+        when(userRepository.findById(1L)).thenReturn(Optional.of(admin));
+        when(projectRepository.findById(7L)).thenReturn(Optional.of(project));
+
+        assertThrows(IllegalArgumentException.class, () -> reimbursementService.createReimbursement(dto, 1L));
+
+        verify(reimbursementRequestRepository, never()).save(any(ReimbursementRequest.class));
+    }
+
+    @Test
+    void adminCannotMarkUnassociatedReimbursementAsHistoricalCorrection() {
+        User admin = adminUser();
+        ReimbursementRequestDTO dto = dtoForProject(null);
+        dto.setHistoricalCorrection(true);
+        dto.setCorrectionReason("无项目补录");
+        when(userRepository.findById(1L)).thenReturn(Optional.of(admin));
+
+        assertThrows(IllegalArgumentException.class, () -> reimbursementService.createReimbursement(dto, 1L));
+
+        verify(reimbursementRequestRepository, never()).save(any(ReimbursementRequest.class));
+    }
+
+    @Test
     void adminCanBackfillTerminalProjectReimbursementWithExplicitReason() {
         User admin = adminUser();
         Project project = projectWithStatus(ProjectStatus.CLOSED);

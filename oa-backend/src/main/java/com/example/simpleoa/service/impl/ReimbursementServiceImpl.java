@@ -90,12 +90,13 @@ public class ReimbursementServiceImpl implements ReimbursementService {
         applyTripInfo(request, dto);
 
         // Handle Project association
+        Project project = null;
         if (dto.getProjectId() != null) {
-            Project project = projectRepository.findById(dto.getProjectId())
+            project = projectRepository.findById(dto.getProjectId())
                     .orElseThrow(() -> new RuntimeException("Project not found for ID: " + dto.getProjectId()));
-            validateProjectAllowsReimbursement(project, historicalCorrection);
             request.setProject(project);
         }
+        validateProjectAllowsReimbursement(isTerminalProject(project), historicalCorrection);
         applyHistoricalCorrection(request, dto, historicalCorrection);
 
         if (dto.getItems() != null) {
@@ -134,13 +135,8 @@ public class ReimbursementServiceImpl implements ReimbursementService {
             newProject = projectRepository.findById(dto.getProjectId())
                     .orElseThrow(() -> new RuntimeException("Project not found for ID: " + dto.getProjectId()));
         }
-        if (request.getProject() != null) {
-            validateProjectAllowsReimbursement(request.getProject(), historicalCorrection);
-        }
-        if (newProject != null && (request.getProject() == null
-                || !newProject.getId().equals(request.getProject().getId()))) {
-            validateProjectAllowsReimbursement(newProject, historicalCorrection);
-        }
+        boolean involvesTerminalProject = isTerminalProject(request.getProject()) || isTerminalProject(newProject);
+        validateProjectAllowsReimbursement(involvesTerminalProject, historicalCorrection);
 
         if (newProject != null) {
             request.setProject(newProject);
@@ -700,8 +696,15 @@ public class ReimbursementServiceImpl implements ReimbursementService {
         return true;
     }
 
-    private void validateProjectAllowsReimbursement(Project project, boolean historicalCorrection) {
-        if (project.getStatus() != null && project.getStatus().isClosedOrCompleted() && !historicalCorrection) {
+    private boolean isTerminalProject(Project project) {
+        return project != null && project.getStatus() != null && project.getStatus().isClosedOrCompleted();
+    }
+
+    private void validateProjectAllowsReimbursement(boolean involvesTerminalProject, boolean historicalCorrection) {
+        if (historicalCorrection && !involvesTerminalProject) {
+            throw new IllegalArgumentException("只有已关闭或结项的项目允许历史补录");
+        }
+        if (involvesTerminalProject && !historicalCorrection) {
             throw new RuntimeException("项目已关闭或结项，不能创建或修改关联报销");
         }
     }

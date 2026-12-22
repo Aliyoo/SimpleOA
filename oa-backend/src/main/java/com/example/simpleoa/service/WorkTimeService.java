@@ -216,6 +216,8 @@ public class WorkTimeService {
     }
 
     private void validateTerminalProjectWorkTime(Project project, WorkTimeRecord record, User currentUser) {
+        boolean terminalProject = project != null && project.getStatus() != null
+                && project.getStatus().isClosedOrCompleted();
         boolean correctionRequested = Boolean.TRUE.equals(record.getHistoricalCorrection());
         String reason = record.getCorrectionReason() == null ? "" : record.getCorrectionReason().trim();
         boolean hasReason = !reason.isEmpty();
@@ -230,6 +232,9 @@ public class WorkTimeService {
             if (reason.length() > 500) {
                 throw new IllegalArgumentException("历史补录原因不能超过500字");
             }
+            if (!terminalProject) {
+                throw new IllegalArgumentException("只有已关闭或结项的项目允许历史补录");
+            }
             record.setHistoricalCorrection(true);
             record.setCorrectionReason(reason);
         } else {
@@ -237,8 +242,7 @@ public class WorkTimeService {
             record.setCorrectionReason(null);
         }
 
-        if (project != null && project.getStatus() != null && project.getStatus().isClosedOrCompleted()
-                && !Boolean.TRUE.equals(record.getHistoricalCorrection())) {
+        if (terminalProject && !Boolean.TRUE.equals(record.getHistoricalCorrection())) {
             throw new RuntimeException("项目「" + project.getName() + "」已关闭或结项，不能填报工时");
         }
     }

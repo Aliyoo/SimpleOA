@@ -86,6 +86,19 @@ class WorkTimeServiceTerminalCorrectionTest {
     }
 
     @Test
+    void adminCannotMarkActiveProjectSubmissionAsHistoricalCorrection() {
+        Project project = projectWithStatus(ProjectStatus.IN_PROGRESS);
+        WorkTimeRecord record = workTimeRecord(project);
+        record.setHistoricalCorrection(true);
+        record.setCorrectionReason("误用补录标识");
+        when(projectService.getProjectById(7L)).thenReturn(project);
+
+        assertThrows(IllegalArgumentException.class, () -> workTimeService.submitWorkTime(record, adminUser()));
+
+        verify(workTimeRecordRepository, never()).save(any(WorkTimeRecord.class));
+    }
+
+    @Test
     void adminCanBackfillTerminalProjectWithExplicitReason() {
         Project project = projectWithStatus(ProjectStatus.COMPLETED);
         WorkTimeRecord record = workTimeRecord(project);

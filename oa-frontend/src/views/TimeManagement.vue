@@ -15,7 +15,7 @@
                     <el-option v-for="project in worktimeEntryProjects" :key="project.id" :label="project.name"
                       :value="project.id" />
                   </el-select>
-                  <div v-if="projectList.length === 0" class="form-item-hint">
+                  <div v-if="worktimeEntryProjects.length === 0" class="form-item-hint">
                     <el-alert title="您没有参与任何项目，请联系管理员添加您到项目中" type="info" :closable="false" show-icon />
                   </div>
                 </el-form-item>
@@ -642,7 +642,7 @@ const fetchProjects = async (forceRefresh = false) => {
   projectLoadingState.value.hasError = false
 
   try {
-    // 获取当前用户参与的项目列表（已结项项目不可填报，直接过滤掉）
+    // 获取当前用户参与的项目列表；填报入口会通过 worktimeEntryProjects 过滤终态项目
     const response = await api.get(`/api/projects/user/${currentUser.value.id}`)
     projectList.value = response.data || []
     console.log('获取到用户参与的项目列表:', projectList.value)

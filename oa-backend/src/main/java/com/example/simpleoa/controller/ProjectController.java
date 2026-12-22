@@ -8,12 +8,16 @@ import com.example.simpleoa.model.Task;
 import com.example.simpleoa.model.User;
 import com.example.simpleoa.service.BudgetService;
 import com.example.simpleoa.service.ProjectMemberHistoryService;
+import com.example.simpleoa.service.ProjectPermissionEvaluator;
 import com.example.simpleoa.service.ProjectService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.Date;
@@ -31,23 +35,33 @@ public class ProjectController {
     private final ProjectService projectService;
     private final BudgetService budgetService;
     private final ProjectMemberHistoryService projectMemberHistoryService;
+    private final ProjectPermissionEvaluator projectPermissionEvaluator;
 
     @Autowired
     public ProjectController(ProjectService projectService, 
                            BudgetService budgetService,
-                           ProjectMemberHistoryService projectMemberHistoryService) {
+                           ProjectMemberHistoryService projectMemberHistoryService,
+                           ProjectPermissionEvaluator projectPermissionEvaluator) {
         this.projectService = projectService;
         this.budgetService = budgetService;
         this.projectMemberHistoryService = projectMemberHistoryService;
+        this.projectPermissionEvaluator = projectPermissionEvaluator;
     }
 
     @PostMapping
     public ResponseEntity<?> createProject(@RequestBody Project project) {
         try {
+            User currentUser = getCurrentUser();
+            if (!projectPermissionEvaluator.canCreateProject(currentUser)) {
+                throw new AccessDeniedException("您没有权限创建项目");
+            }
+            project.setCreatedBy(currentUser.getId());
             logger.info("Creating project: {}", project.getName());
             Project savedProject = projectService.createProject(project);
             logger.info("Project created successfully: ID={}", savedProject.getId());
             return ResponseEntity.ok(savedProject);
+        } catch (AccessDeniedException e) {
+            throw e;
         } catch (Exception e) {
             logger.error("Failed to create project", e);
             Map<String, String> errorResponse = new HashMap<>();
@@ -60,12 +74,17 @@ public class ProjectController {
 
     @PutMapping("/{id}")
     public Project updateProject(@PathVariable Long id, @RequestBody Project project) {
+        requireProjectManagement(id);
         project.setId(id);
         return projectService.updateProject(project);
     }
 
     @DeleteMapping("/{id}")
     public void deleteProject(@PathVariable Long id) {
+        Project project = projectService.getProjectById(id);
+        if (!projectPermissionEvaluator.canDeleteProject(getCurrentUser(), project)) {
+            throw new AccessDeniedException("您没有权限删除该项目");
+        }
         projectService.deleteProject(id);
     }
 
@@ -87,22 +106,26 @@ public class ProjectController {
 
     @PostMapping("/{projectId}/members/{userId}")
     public Project addMember(@PathVariable Long projectId, @PathVariable Long userId) {
+        requireProjectManagement(projectId);
         return projectService.addMember(projectId, userId);
     }
 
     @PostMapping("/{projectId}/tasks")
     public Project addTask(@PathVariable Long projectId, @RequestBody Task task) {
+        requireProjectManagement(projectId);
         return projectService.addTask(projectId, task);
     }
 
     @PutMapping("/{projectId}/tasks/{taskId}")
     public Project updateTask(@PathVariable Long projectId, @PathVariable Long taskId, @RequestBody Task task) {
+        requireProjectManagement(projectId);
         task.setId(taskId);
         return projectService.updateTask(projectId, task);
     }
 
     @PutMapping("/{projectId}/status")
     public Project updateStatus(@PathVariable Long projectId, @RequestParam String status) {
+        requireProjectManagement(projectId);
         return projectService.updateStatus(projectId, status);
     }
 
@@ -113,6 +136,7 @@ public class ProjectController {
 
     @DeleteMapping("/{projectId}/members/{userId}")
     public Project removeMember(@PathVariable Long projectId, @PathVariable Long userId) {
+        requireProjectManagement(projectId);
         return projectService.removeMember(projectId, userId);
     }
 
@@ -236,5 +260,20 @@ public class ProjectController {
     public List<com.example.simpleoa.dto.ProjectMemberHistoryDTO> getProjectMemberHistory(@PathVariable Long id) {
         logger.info("Getting member history for project ID: {}", id);
         return projectMemberHistoryService.getProjectMemberHistoryWithDetails(id);
+    }
+
+    private void requireProjectManagement(Long projectId) {
+        Project project = projectService.getProjectById(projectId);
+        if (!projectPermissionEvaluator.canManageProject(getCurrentUser(), project)) {
+            throw new AccessDeniedException("您没有权限管理该项目");
+        }
+    }
+
+    private User getCurrentUser() {
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        if (authentication == null || !(authentication.getPrincipal() instanceof User user)) {
+            throw new AccessDeniedException("无法识别当前操作者");
+        }
+        return user;
     }
 }

@@ -14,7 +14,7 @@
     >
       <h3 class="title">SimpleOA 登录</h3>
       <p class="subtitle">SuperOA By AI Coding</p>
-      
+
       <!-- 账号密码登录 -->
       <template v-if="loginType === 'password'">
         <el-form-item prop="username">
@@ -83,9 +83,8 @@
           {{ loading ? '登录中...' : '登录' }}
         </el-button>
       </el-form-item>
-      <div style="cursor: pointer;" @click="handleLoginTypeChange">切换登录方式</div>
+      <div v-if="smsLoginEnabled" style="cursor: pointer" @click="handleLoginTypeChange">切换登录方式</div>
     </el-form>
- 
   </div>
 </template>
 
@@ -106,6 +105,8 @@ const userStore = useUserStore()
 const { initTheme } = useTheme()
 
 // 登录方式：password 账号密码，sms 手机验证码
+// SMS 后端接口尚未实现，默认隐藏入口；后端完成后通过 VITE_ENABLE_SMS_LOGIN=true 开启
+const smsLoginEnabled = import.meta.env.VITE_ENABLE_SMS_LOGIN === 'true'
 const loginType = ref('password')
 
 const loginForm = ref({
@@ -196,10 +197,10 @@ const handleSendCode = async () => {
 
 // 切换登录方式
 const handleLoginTypeChange = () => {
-  if(loginType.value === 'password'){
+  if (loginType.value === 'password') {
     loginType.value = 'sms'
-  }else{
-     loginType.value = 'password'
+  } else {
+    loginType.value = 'password'
   }
   // 清空表单
   loginForm.value = {
@@ -230,6 +231,10 @@ const handleLoginTypeChange = () => {
 
 const handleLogin = () => {
   if (loading.value) return
+  if (loginType.value === 'sms' && !smsLoginEnabled) {
+    loginType.value = 'password'
+    return
+  }
 
   loginFormRef.value?.validate(async (valid) => {
     if (valid) {
@@ -253,7 +258,7 @@ const handleLogin = () => {
 onMounted(() => {
   // 初始化主题
   initTheme()
-  
+
   // 自动聚焦用户名输入框
   usernameInput.value?.focus()
 })
@@ -411,12 +416,12 @@ onUnmounted(() => {
     width: 90%;
     padding: 30px 25px;
   }
-  
+
   .theme-toggle-wrapper {
     top: 15px;
     right: 15px;
   }
-  
+
   .title {
     font-size: 22px;
   }

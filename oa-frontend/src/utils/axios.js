@@ -8,9 +8,9 @@ import { getItem } from './storage'
 /**
  * 获取API基础URL
  * 开发环境：
- *   - 本地开发（localhost:3000）使用 VITE_API_BASE_URL 或默认 '/api'
+ *   - 本地开发（localhost:3000）使用 VITE_API_BASE_URL 或默认 '/'
  *   - 外部IP访问时，使用当前host的8989端口
- * 生产环境：使用 VITE_API_BASE_URL 或默认 '/api'
+ * 生产环境：使用 VITE_API_BASE_URL 或默认 '/'
  */
 const getBaseURL = () => {
   // 开发环境且通过外部IP访问
@@ -18,7 +18,7 @@ const getBaseURL = () => {
     return `http://${window.location.hostname}:8989`  
   }
   // 开发环境本地访问或生产环境
-  return import.meta.env.VITE_API_BASE_URL || '/api'
+  return import.meta.env.VITE_API_BASE_URL || '/'
 }
 
 // 从环境变量获取超时时间（毫秒），默认5分钟
@@ -92,8 +92,8 @@ api.interceptors.response.use(
       ElMessage.error(message)
     }
 
-    if (status === 401 || status === 403) {
-      console.error('认证错误 (401/403)，询问用户是否重新登录:', error.response)
+    if (status === 401) {
+      console.error('认证错误 (401)，询问用户是否重新登录:', error.response)
       if (!isShowingAuthDialog) {
         isShowingAuthDialog = true
         ElMessageBox.confirm('登录失效，请重新登录。点击"取消"以继续停留在当前页面。', '登录失效', {

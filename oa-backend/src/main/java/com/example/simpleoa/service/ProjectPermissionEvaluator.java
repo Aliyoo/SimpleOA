@@ -24,8 +24,8 @@ public class ProjectPermissionEvaluator {
             return false;
         }
 
-        // 管理员和财务角色可以管理所有项目
-        if (hasRole(user, "ROLE_ADMIN") || hasRole(user, "ROLE_FINANCE")) {
+        // 管理员可以管理所有项目
+        if (hasRole(user, "ROLE_ADMIN")) {
             return true;
         }
 
@@ -55,6 +55,11 @@ public class ProjectPermissionEvaluator {
             return false;
         }
 
+        // 财务角色可以查看项目以处理财务数据，但不能因此修改项目结构
+        if (hasRole(user, "ROLE_FINANCE")) {
+            return true;
+        }
+
         // 可以管理项目的人一定可以查看
         if (canManageProject(user, project)) {
             return true;
@@ -80,11 +85,11 @@ public class ProjectPermissionEvaluator {
             return false;
         }
 
-        // 管理员和项目经理可以创建项目
+        // 管理员和项目经理可以创建项目；不使用模糊角色名匹配，避免自定义角色被隐式放大权限
         return hasRole(user, "ROLE_ADMIN") ||
                hasRole(user, "ROLE_PROJECT_MANAGER") ||
-               hasRole(user, "项目经理") ||
-               hasAnyManagementRole(user);
+               hasRole(user, "ROLE_MANAGER") ||
+               hasRole(user, "项目经理");
     }
 
     /**
@@ -175,31 +180,19 @@ public class ProjectPermissionEvaluator {
      * @return 是否有该角色
      */
     private boolean hasRole(User user, String roleName) {
-        return user.getRoles() != null &&
-               user.getRoles().stream()
-                   .anyMatch(role -> roleName.equals(role.getName()));
-    }
-
-    /**
-     * 检查用户是否有管理角色
-     * @param user 用户
-     * @return 是否有管理角色
-     */
-    private boolean hasAnyManagementRole(User user) {
-        if (user.getRoles() == null) {
+        if (user.getRoles() == null || roleName == null) {
             return false;
         }
-
+        String expected = normalizeRoleName(roleName);
         return user.getRoles().stream()
-            .anyMatch(role -> {
-                String roleName = role.getName();
-                return roleName != null && (
-                    roleName.contains("经理") ||
-                    roleName.contains("管理") ||
-                    roleName.contains("Manager") ||
-                    roleName.contains("Admin")
-                );
-            });
+                   .anyMatch(role -> role != null && expected.equals(normalizeRoleName(role.getName())));
+    }
+
+    private String normalizeRoleName(String roleName) {
+        if (roleName == null) {
+            return null;
+        }
+        return roleName.startsWith("ROLE_") ? roleName : "ROLE_" + roleName;
     }
 
     /**

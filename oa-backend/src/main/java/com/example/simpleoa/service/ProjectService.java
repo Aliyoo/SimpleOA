@@ -47,6 +47,20 @@ public class ProjectService {
         @CacheEvict(cacheNames = "project:manager", allEntries = true)
     })
     public Project createProject(Project project) {
+        if (project.getId() != null) {
+            throw new IllegalArgumentException("创建项目时不能指定项目ID");
+        }
+        if (project.getTasks() != null) {
+            for (Task task : project.getTasks()) {
+                if (task == null) {
+                    continue;
+                }
+                if (task.getId() != null) {
+                    throw new IllegalArgumentException("创建项目时不能关联已存在的任务");
+                }
+                task.setProject(project);
+            }
+        }
         logger.info("Creating new project: {}", project.getName());
 
         try {
@@ -121,9 +135,12 @@ public class ProjectService {
                 existingProject.getStatus() + " -> " + project.getStatus());
         }
 
-        // 保留关键字段
+        // 保留关键字段；任务只能通过任务接口变更，避免整实体更新时级联改写在其他项目下的任务
         project.setCreatedAt(existingProject.getCreatedAt());
         project.setCreatedBy(existingProject.getCreatedBy());
+        project.setTasks(existingProject.getTasks() != null
+                ? new ArrayList<>(existingProject.getTasks())
+                : new ArrayList<>());
 
         // 获取旧成员ID集合
         Set<Long> oldMemberIds = existingProject.getMembers() != null 
@@ -400,6 +417,8 @@ public class ProjectService {
     })
     public Project addTask(Long projectId, Task task) {
         Project project = projectRepository.findById(projectId).orElseThrow(() -> new RuntimeException("Project not found"));
+        task.setId(null);
+        task.setProject(project);
         project.getTasks().add(task);
         return projectRepository.save(project);
     }
@@ -411,7 +430,13 @@ public class ProjectService {
     })
     public Project updateTask(Long projectId, Task task) {
         Project project = projectRepository.findById(projectId).orElseThrow(() -> new RuntimeException("Project not found"));
-        project.getTasks().removeIf(t -> t.getId().equals(task.getId()));
+        boolean taskBelongsToProject = project.getTasks().stream()
+                .anyMatch(existingTask -> Objects.equals(existingTask.getId(), task.getId()));
+        if (!taskBelongsToProject) {
+            throw new RuntimeException("任务不属于该项目");
+        }
+        task.setProject(project);
+        project.getTasks().removeIf(existingTask -> Objects.equals(existingTask.getId(), task.getId()));
         project.getTasks().add(task);
         return projectRepository.save(project);
     }

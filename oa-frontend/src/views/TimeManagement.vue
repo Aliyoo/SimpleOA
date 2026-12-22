@@ -1463,6 +1463,7 @@ const loadSubmittedWorkTime = async () => {
     if (workTimeRecords.length > 0) {
       // 创建一个映射，用于存储已提交的工时记录
       const submittedHoursMap = {}
+      const terminalHoursByProject = {}
 
       // 处理已提交的工时记录；终态项目不进入可编辑表格，但仍计入每日总工时
       workTimeRecords.forEach((record) => {
@@ -1474,7 +1475,13 @@ const loadSubmittedWorkTime = async () => {
           const isTerminalProject = terminalProjectIds.has(projectId)
             || ['CLOSED', 'COMPLETED'].includes(record.project?.status)
           if (isTerminalProject) {
-            terminalProjectDailyHours.value[date] = (terminalProjectDailyHours.value[date] || 0) + hours
+            if (!terminalHoursByProject[projectId]) {
+              terminalHoursByProject[projectId] = {}
+            }
+            terminalHoursByProject[projectId][date] = Math.max(
+              terminalHoursByProject[projectId][date] || 0,
+              hours
+            )
             return
           }
           if (!submittedHoursMap[projectId]) {
@@ -1482,6 +1489,13 @@ const loadSubmittedWorkTime = async () => {
           }
           submittedHoursMap[projectId][date] = hours
         }
+      })
+
+      // 与后端统计口径一致：同员工、同项目、同日期重复记录取最大值，再跨项目汇总
+      Object.values(terminalHoursByProject).forEach((projectHours) => {
+        Object.entries(projectHours).forEach(([date, hours]) => {
+          terminalProjectDailyHours.value[date] = (terminalProjectDailyHours.value[date] || 0) + hours
+        })
       })
 
       // 清空原始数据映射

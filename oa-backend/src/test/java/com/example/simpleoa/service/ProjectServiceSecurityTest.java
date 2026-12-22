@@ -1,6 +1,8 @@
 package com.example.simpleoa.service;
 
 import com.example.simpleoa.model.Project;
+import com.example.simpleoa.model.ProjectStatus;
+import com.example.simpleoa.model.User;
 import com.example.simpleoa.model.Task;
 import com.example.simpleoa.repository.ProjectRepository;
 import com.example.simpleoa.repository.UserRepository;
@@ -114,6 +116,55 @@ class ProjectServiceSecurityTest {
         assertEquals(true, saved.getIsFormal());
         assertEquals(changeTime, saved.getChangeTime());
         assertEquals(120000.0, saved.getTotalBudget());
+    }
+
+    @Test
+    void updateStatusRejectsLeavingCompletedTerminalState() {
+        Project project = new Project();
+        project.setId(7L);
+        project.setStatus(ProjectStatus.COMPLETED);
+        when(projectRepository.findById(7L)).thenReturn(Optional.of(project));
+
+        assertThrows(RuntimeException.class, () -> projectService.updateStatus(7L, "IN_PROGRESS"));
+
+        verify(projectRepository, never()).save(any(Project.class));
+    }
+
+    @Test
+    void updateStatusRejectsLeavingClosedTerminalState() {
+        Project project = new Project();
+        project.setId(7L);
+        project.setStatus(ProjectStatus.CLOSED);
+        when(projectRepository.findById(7L)).thenReturn(Optional.of(project));
+
+        assertThrows(RuntimeException.class, () -> projectService.updateStatus(7L, "IN_PROGRESS"));
+
+        verify(projectRepository, never()).save(any(Project.class));
+    }
+
+    @Test
+    void updateProjectRejectsMemberChangesAfterNormalCompletion() {
+        User oldMember = new User();
+        oldMember.setId(1L);
+        User newMember = new User();
+        newMember.setId(2L);
+
+        Project existingProject = new Project();
+        existingProject.setId(7L);
+        existingProject.setStatus(ProjectStatus.COMPLETED);
+        existingProject.getMembers().add(oldMember);
+
+        Project updateRequest = new Project();
+        updateRequest.setId(7L);
+        updateRequest.setStatus(ProjectStatus.COMPLETED);
+        updateRequest.getMembers().add(newMember);
+
+        when(projectRepository.findById(7L)).thenReturn(Optional.of(existingProject));
+        when(userRepository.findById(2L)).thenReturn(Optional.of(newMember));
+
+        assertThrows(RuntimeException.class, () -> projectService.updateProject(updateRequest));
+
+        verify(projectRepository, never()).save(any(Project.class));
     }
 
     @Test

@@ -172,10 +172,11 @@ public class ProjectService {
             project.setMembers(new HashSet<>());
         }
 
-        // 已结项项目不允许调整成员
-        if (existingProject.getStatus() == ProjectStatus.CLOSED
+        // 中途关闭或正常结项后，项目成员保持历史快照，不再调整
+        if (existingProject.getStatus() != null
+                && existingProject.getStatus().isClosedOrCompleted()
                 && !oldMemberIds.equals(newMemberIds)) {
-            throw new RuntimeException("项目已结项，不能调整项目人员");
+            throw new RuntimeException("项目已关闭或结项，不能调整项目人员");
         }
 
         logger.info("Updating project {} with status transition: {} -> {}",

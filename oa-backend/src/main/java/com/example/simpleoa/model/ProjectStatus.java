@@ -9,5 +9,9 @@ public enum ProjectStatus {
     DEVELOPMENT,
     DESIGN,
     ACCEPTANCE,
-    CLOSED
+    CLOSED;
+
+    public boolean isClosedOrCompleted() {
+        return this == CLOSED || this == COMPLETED;
+    }
 }

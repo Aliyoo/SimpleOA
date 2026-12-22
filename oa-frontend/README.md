@@ -82,7 +82,7 @@ pnpm preview      # 本地预览生产构建
 
 | 变量 | 说明 | 默认 |
 |------|------|------|
-| `VITE_API_BASE_URL` | API 基础路径 | `/api` |
+| `VITE_API_BASE_URL` | API 基础路径（接口路径自身已含 `/api` 前缀） | `/` |
 | `VITE_API_TIMEOUT` | 请求超时（毫秒） | `300000`（5 分钟） |
 | `VITE_DEV_PROXY_TARGET` | 开发代理目标后端 | `http://127.0.0.1:8989` |
 | `VITE_DEV_SERVER_PORT` | 开发服务器端口 | `3000` |

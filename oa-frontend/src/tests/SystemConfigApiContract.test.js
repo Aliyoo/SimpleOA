@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 
 const source = readFileSync(resolve(__dirname, '../views/SystemConfig.vue'), 'utf8')
+const productionEnv = readFileSync(resolve(__dirname, '../../.env.production'), 'utf8')
 
 describe('SystemConfig API contract', () => {
   it('uses the backend /api/system-config routes', () => {
@@ -11,6 +12,10 @@ describe('SystemConfig API contract', () => {
     expect(source).toContain('api.put(`/api/system-config/${payload.id}`')
     expect(source).toContain('api.delete(`/api/system-config/${config.id}`')
     expect(source).not.toContain('/api/system/configs')
+  })
+
+  it('uses a production API base that does not duplicate the /api prefix', () => {
+    expect(productionEnv).toMatch(/^VITE_API_BASE_URL=\/$/m)
   })
 
   it('uses PATCH for batch updates to match the backend', () => {

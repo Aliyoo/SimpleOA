@@ -99,6 +99,15 @@ class SecurityConfigAuthorizationTest {
                 .andExpect(status().isOk());
     }
 
+
+    @Test
+    void anonymousRequestToProtectedApiIsUnauthorized() throws Exception {
+        mockMvc.perform(get("/api/system-config"))
+                .andExpect(status().isUnauthorized());
+
+        verifyNoInteractions(systemConfigService);
+    }
+
     @Test
     @WithMockUser(username = "employee", roles = {"USER"})
     void employeeCannotReadSystemConfig() throws Exception {

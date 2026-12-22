@@ -1848,7 +1848,8 @@ const submitBatchTimeRecords = async () => {
   const confirmMessage = `检测到 ${changedCount} 条工时变更：${changeInfo.join('，')}。确认提交吗？`
 
   try {
-    // 检查是否有任何日期超过8小时
+    // 只校验本次发生变更的日期；未修改日期的历史遗留超限不应阻断其他日期提交
+    const affectedDates = new Set(records.map((record) => record.date))
     const dailyTotals = {}
     records.forEach((record) => {
       if (!dailyTotals[record.date]) {
@@ -1860,6 +1861,7 @@ const submitBatchTimeRecords = async () => {
     // 检查现有数据中的其他项目工时
     batchProjects.value.forEach((project) => {
       Object.entries(project.hours).forEach(([date, hours]) => {
+        if (!affectedDates.has(date)) return
         if (!records.find((r) => r.date === date && r.project.id === project.id)) {
           // 如果这个日期和项目不在要提交的记录中，说明没有变更，需要计算现有工时
           if (!dailyTotals[date]) {
@@ -1871,6 +1873,7 @@ const submitBatchTimeRecords = async () => {
     })
 
     Object.entries(terminalProjectDailyHours.value).forEach(([date, hours]) => {
+      if (!affectedDates.has(date)) return
       dailyTotals[date] = (dailyTotals[date] || 0) + hours
     })
 

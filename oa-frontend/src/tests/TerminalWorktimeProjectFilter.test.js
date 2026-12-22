@@ -11,5 +11,7 @@ describe('terminal project worktime entry', () => {
     expect(timeManagementSource).toContain('batchProjects.value = worktimeEntryProjects.value.map')
     expect(timeManagementSource).toContain('terminalProjectDailyHours.value[date]')
     expect(timeManagementSource).toContain('Object.entries(terminalProjectDailyHours.value)')
+    expect(timeManagementSource).toContain('const affectedDates = new Set(records.map((record) => record.date))')
+    expect(timeManagementSource).toContain('if (!affectedDates.has(date)) return')
   })
 })

@@ -328,8 +328,8 @@ public class ProjectService {
         
         Project project = projectRepository.findById(projectId)
                 .orElseThrow(() -> new RuntimeException("Project not found"));
-        if (project.getStatus() == ProjectStatus.CLOSED) {
-            throw new RuntimeException("项目已结项，不能添加成员");
+        if (project.getStatus() != null && project.getStatus().isClosedOrCompleted()) {
+            throw new RuntimeException("项目已关闭或结项，不能添加成员");
         }
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new RuntimeException("User not found"));
@@ -393,8 +393,8 @@ public class ProjectService {
         
         Project project = projectRepository.findById(projectId)
                 .orElseThrow(() -> new RuntimeException("Project not found"));
-        if (project.getStatus() == ProjectStatus.CLOSED) {
-            throw new RuntimeException("项目已结项，不能移除成员");
+        if (project.getStatus() != null && project.getStatus().isClosedOrCompleted()) {
+            throw new RuntimeException("项目已关闭或结项，不能移除成员");
         }
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new RuntimeException("User not found"));

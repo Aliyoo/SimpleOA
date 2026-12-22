@@ -92,6 +92,12 @@
           </template>
           <template #action="{ row }">
             <el-button size="small" @click="handleEdit(row)">编辑</el-button>
+            <el-button v-if="canCompleteProject(row)" size="small" type="success" @click="handleCompleteProject(row)">
+              正常结项
+            </el-button>
+            <el-button v-if="canCloseProject(row)" size="small" type="warning" @click="handleCloseProject(row)">
+              中途关闭
+            </el-button>
             <el-button size="small" type="info" @click="handleViewMemberHistory(row)">成员历史</el-button>
             <el-button
               v-if="userStore.isAdmin"
@@ -129,6 +135,12 @@
 
               <footer class="mobile-project-card__actions">
                 <el-button size="small" @click="handleEdit(project)">编辑</el-button>
+                <el-button v-if="canCompleteProject(project)" size="small" type="success" @click="handleCompleteProject(project)">
+                  正常结项
+                </el-button>
+                <el-button v-if="canCloseProject(project)" size="small" type="warning" @click="handleCloseProject(project)">
+                  中途关闭
+                </el-button>
                 <el-button size="small" @click="handleViewMembers(project)">成员详情</el-button>
                 <el-button size="small" type="info" @click="handleViewMemberHistory(project)">成员历史</el-button>
                 <el-button v-if="userStore.isAdmin" size="small" type="danger" @click="handleDelete(project)">
@@ -280,7 +292,7 @@ const columns = [
   { prop: 'members', label: '项目成员', width: 280, slot: 'members' },
   { prop: 'startDate', label: '开始日期', width: 120, slot: 'startDate' },
   { prop: 'endDate', label: '结束日期', width: 120, slot: 'endDate' },
-  { prop: 'action', label: '操作', width: 300, slot: 'action', fixed: 'right' }
+  { prop: 'action', label: '操作', width: 430, slot: 'action', fixed: 'right' }
 ]
 
 // 搜索表单
@@ -423,6 +435,61 @@ const handleCreate = () => {
 const handleEdit = (project) => {
   router.push(`/projects/edit/${project.id}`)
 }
+
+const hasAdminRole = () => {
+  const roles = userStore.user?.roles || []
+  return userStore.isAdmin || roles.some((role) => {
+    const roleName = typeof role === 'string' ? role : role?.name
+    return roleName === 'ADMIN' || roleName === 'ROLE_ADMIN'
+  })
+}
+
+const canManageProject = (project) => {
+  const currentUserId = userStore.user?.id
+  if (!currentUserId) return false
+  return hasAdminRole() || project.manager?.id === currentUserId || project.createdBy === currentUserId
+}
+
+const isLifecycleFinal = (project) => ['COMPLETED', 'CLOSED', 'CANCELLED'].includes(project.status)
+
+const canCloseProject = (project) => canManageProject(project) && !isLifecycleFinal(project)
+
+const canCompleteProject = (project) =>
+  canManageProject(project) && !isLifecycleFinal(project) && project.status !== 'PLANNING'
+
+const updateProjectLifecycleStatus = async (project, status, actionName, confirmMessage) => {
+  try {
+    await ElMessageBox.confirm(confirmMessage, `${actionName}确认`, {
+      confirmButtonText: actionName,
+      cancelButtonText: '取消',
+      type: 'warning'
+    })
+
+    await api.put(`/api/projects/${project.id}/status`, {}, { params: { status } })
+    await fetchProjects()
+    ElMessage.success(`项目已${actionName}`)
+  } catch (error) {
+    if (error === 'cancel') return
+    const errorMsg = error.response?.data?.message || error.response?.data?.error || error.message
+    ElMessage.error(`${actionName}失败: ${errorMsg}`)
+  }
+}
+
+const handleCloseProject = (project) =>
+  updateProjectLifecycleStatus(
+    project,
+    'CLOSED',
+    '中途关闭',
+    `确定要中途关闭项目 "${project.name}" 吗？关闭后普通用户不能新增工时或报销。`
+  )
+
+const handleCompleteProject = (project) =>
+  updateProjectLifecycleStatus(
+    project,
+    'COMPLETED',
+    '正常结项',
+    `确定项目 "${project.name}" 已正常结项吗？结项后普通用户不能新增工时或报销。`
+  )
 
 const handleDelete = async (project) => {
   // 双重验证：前端验证超管权限

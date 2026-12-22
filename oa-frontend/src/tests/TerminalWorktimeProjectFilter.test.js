@@ -9,5 +9,7 @@ describe('terminal project worktime entry', () => {
     expect(timeManagementSource).toContain("!['CLOSED', 'COMPLETED'].includes(project.status)")
     expect(timeManagementSource).toContain('v-for="project in worktimeEntryProjects"')
     expect(timeManagementSource).toContain('batchProjects.value = worktimeEntryProjects.value.map')
+    expect(timeManagementSource).toContain('terminalProjectDailyHours.value[date]')
+    expect(timeManagementSource).toContain('Object.entries(terminalProjectDailyHours.value)')
   })
 })

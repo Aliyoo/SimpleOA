@@ -584,6 +584,7 @@ const {
 } = useMobileDisclosure()
 const workdayCache = ref(new Map()) // 工作日缓存
 const originalWorkTimeData = ref(new Map()) // 存储原始工时数据，用于对比变更
+const terminalProjectDailyHours = ref({}) // 终态项目已提交工时按日期汇总，仅用于每日上限校验
 
 // 工时列表相关数据
 const approvalLoading = ref(false)
@@ -1453,17 +1454,29 @@ const loadSubmittedWorkTime = async () => {
     console.log('获取到工时记录:', workTimeRecords.length, '条')
 
     // 将已提交的工时数据填充到批量表格中
+    terminalProjectDailyHours.value = {}
+    const terminalProjectIds = new Set(
+      projectList.value
+        .filter((project) => ['CLOSED', 'COMPLETED'].includes(project.status))
+        .map((project) => project.id)
+    )
     if (workTimeRecords.length > 0) {
       // 创建一个映射，用于存储已提交的工时记录
       const submittedHoursMap = {}
 
-      // 处理已提交的工时记录
+      // 处理已提交的工时记录；终态项目不进入可编辑表格，但仍计入每日总工时
       workTimeRecords.forEach((record) => {
         const projectId = record.project?.id
         const date = record.date
         const hours = record.hours
 
         if (projectId && date && hours !== undefined) {
+          const isTerminalProject = terminalProjectIds.has(projectId)
+            || ['CLOSED', 'COMPLETED'].includes(record.project?.status)
+          if (isTerminalProject) {
+            terminalProjectDailyHours.value[date] = (terminalProjectDailyHours.value[date] || 0) + hours
+            return
+          }
           if (!submittedHoursMap[projectId]) {
             submittedHoursMap[projectId] = {}
           }
@@ -1599,8 +1612,8 @@ const validateHours = (value) => {
 const validateUserDailyHours = (date, newHours, projectId) => {
   console.log('验证用户每天总工时:', { date, newHours, projectId })
 
-  // 计算用户在指定日期的总工时
-  let totalHours = 0
+  // 计算用户在指定日期的总工时；终态项目历史工时不可编辑但仍占用当天额度
+  let totalHours = terminalProjectDailyHours.value[date] || 0
   batchProjects.value.forEach((project) => {
     if (project.id === projectId) {
       // 当前项目使用新的工时值
@@ -1857,6 +1870,10 @@ const submitBatchTimeRecords = async () => {
       })
     })
 
+    Object.entries(terminalProjectDailyHours.value).forEach(([date, hours]) => {
+      dailyTotals[date] = (dailyTotals[date] || 0) + hours
+    })
+
     // 检查是否有超过8小时的日期
     const overLimitDates = Object.entries(dailyTotals).filter(([date, total]) => total > 8)
 
@@ -1952,8 +1969,8 @@ const quickFillRow = (project) => {
   batchDates.value.forEach((date) => {
     // 检查是否是工作日
     if (isWorkdayForDate(date)) {
-      // 计算当前日期其他项目的工时总和
-      let otherProjectsHours = 0
+      // 计算当前日期其他项目的工时总和，包含不可编辑的终态项目历史工时
+      let otherProjectsHours = terminalProjectDailyHours.value[date] || 0
       batchProjects.value.forEach((otherProject) => {
         if (otherProject.id !== project.id) {
           otherProjectsHours += otherProject.hours[date] || 0

@@ -1449,10 +1449,10 @@ const saveDraftReimbursement = async () => {
     fetchReimbursementList()
     return true
   } catch (error) {
-    if (error.name === 'ValidationError') {
-      ElMessage.error('请正确填写表单信息')
+    if (error.response) {
+      ElMessage.error('保存草稿失败: ' + (error.response.data?.message || error.message))
     } else {
-      ElMessage.error('保存草稿失败: ' + (error.response?.data?.message || error.message))
+      ElMessage.error('请正确填写表单信息')
     }
     return false
   }

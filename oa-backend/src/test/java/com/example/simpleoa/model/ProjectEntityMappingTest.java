@@ -8,10 +8,10 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 class ProjectEntityMappingTest {
 
     @Test
-    void projectTypeUsesV33CanonicalColumnWhileKeepingApiFieldName() throws Exception {
+    void projectTypeKeepsExistingCanonicalColumn() throws Exception {
         Column column = Project.class.getDeclaredField("type").getAnnotation(Column.class);
 
-        assertEquals("project_type", column.name());
+        assertEquals("type", column.name());
     }
 
     @Test

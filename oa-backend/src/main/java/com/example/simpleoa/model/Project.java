@@ -25,9 +25,10 @@ public class Project {
     private String priority = "0";
 
     /**
-     * 项目类型。数据库 canonical 字段为 project_type；API 字段仍沿用 type 以避免前端契约变化。
+     * 项目类型。当前读写 canonical 仍是既有 type 列；V33 的 project_type 尚未承载运行数据，
+     * 后续实现硬件/软件/服务分类时再单独设计语义迁移。
      */
-    @Column(name = "project_type")
+    @Column(name = "type")
     private String type = "0";
 
     @Column(name = "total_budget")

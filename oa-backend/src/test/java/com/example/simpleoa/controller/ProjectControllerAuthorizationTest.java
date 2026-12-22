@@ -15,6 +15,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 
 import java.util.List;
 
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -90,6 +91,21 @@ class ProjectControllerAuthorizationTest {
         manager.setRoles(List.of(managerRole));
 
         assertTrue(new ProjectPermissionEvaluator().canCreateProject(manager));
+    }
+
+
+    @Test
+    void financeCanViewBudgetButCannotManageProjectStructure() {
+        Role financeRole = new Role();
+        financeRole.setName("ROLE_FINANCE");
+        User finance = user(2L);
+        finance.setRoles(List.of(financeRole));
+        Project project = new Project();
+        project.setManager(user(42L));
+
+        ProjectPermissionEvaluator evaluator = new ProjectPermissionEvaluator();
+        assertFalse(evaluator.canManageProject(finance, project));
+        assertTrue(evaluator.canManageBudget(finance, project));
     }
 
     private User user(Long id) {

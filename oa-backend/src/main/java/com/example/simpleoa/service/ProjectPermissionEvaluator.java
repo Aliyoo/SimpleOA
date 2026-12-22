@@ -24,8 +24,8 @@ public class ProjectPermissionEvaluator {
             return false;
         }
 
-        // 管理员和财务角色可以管理所有项目
-        if (hasRole(user, "ROLE_ADMIN") || hasRole(user, "ROLE_FINANCE")) {
+        // 管理员可以管理所有项目
+        if (hasRole(user, "ROLE_ADMIN")) {
             return true;
         }
 
@@ -53,6 +53,11 @@ public class ProjectPermissionEvaluator {
     public boolean canViewProject(User user, Project project) {
         if (user == null || project == null) {
             return false;
+        }
+
+        // 财务角色可以查看项目以处理财务数据，但不能因此修改项目结构
+        if (hasRole(user, "ROLE_FINANCE")) {
+            return true;
         }
 
         // 可以管理项目的人一定可以查看

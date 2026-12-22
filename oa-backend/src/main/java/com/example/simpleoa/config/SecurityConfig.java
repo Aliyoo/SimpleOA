@@ -92,10 +92,10 @@ public class    SecurityConfig {
                 .requestMatchers(HttpMethod.GET, "/api/oa/reimbursement/finance-review-pending", "/api/oa/reimbursement/finance-statistics").hasAnyRole("FINANCE", "ADMIN")
 
                 // 预算写操作：保留读取给报销等登录场景，写操作至少要求管理/财务角色
-                .requestMatchers(HttpMethod.POST, BUDGET_WRITE_PATHS).hasAnyRole("ADMIN", "FINANCE", "MANAGER", "PROJECT_MANAGER")
-                .requestMatchers(HttpMethod.PUT, BUDGET_WRITE_PATHS).hasAnyRole("ADMIN", "FINANCE", "MANAGER", "PROJECT_MANAGER")
-                .requestMatchers(HttpMethod.PATCH, BUDGET_WRITE_PATHS).hasAnyRole("ADMIN", "FINANCE", "MANAGER", "PROJECT_MANAGER")
-                .requestMatchers(HttpMethod.DELETE, BUDGET_WRITE_PATHS).hasAnyRole("ADMIN", "FINANCE", "MANAGER", "PROJECT_MANAGER")
+                .requestMatchers(HttpMethod.POST, BUDGET_WRITE_PATHS).hasAnyAuthority("budget:edit:all", "ROLE_ADMIN", "ROLE_FINANCE", "ROLE_MANAGER", "ROLE_PROJECT_MANAGER")
+                .requestMatchers(HttpMethod.PUT, BUDGET_WRITE_PATHS).hasAnyAuthority("budget:edit:all", "ROLE_ADMIN", "ROLE_FINANCE", "ROLE_MANAGER", "ROLE_PROJECT_MANAGER")
+                .requestMatchers(HttpMethod.PATCH, BUDGET_WRITE_PATHS).hasAnyAuthority("budget:edit:all", "ROLE_ADMIN", "ROLE_FINANCE", "ROLE_MANAGER", "ROLE_PROJECT_MANAGER")
+                .requestMatchers(HttpMethod.DELETE, BUDGET_WRITE_PATHS).hasAnyAuthority("budget:delete:all", "ROLE_ADMIN", "ROLE_FINANCE", "ROLE_MANAGER", "ROLE_PROJECT_MANAGER")
 
                 // 外包与绩效奖金：至少限制为管理/财务/HR 角色，奖金发放仅财务或管理员
                 .requestMatchers(HttpMethod.POST, OUTSOURCING_WRITE_PATHS).hasAnyRole("ADMIN", "FINANCE", "MANAGER", "PROJECT_MANAGER")

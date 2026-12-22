@@ -137,6 +137,16 @@ class SecurityConfigAuthorizationTest {
                 .andExpect(status().isOk());
     }
 
+
+    @Test
+    @WithMockUser(username = "budget-admin", authorities = {"budget:edit:all"})
+    void customRoleWithBudgetEditPermissionCanCreateBudgetItem() throws Exception {
+        mockMvc.perform(post("/api/budgets/1/items")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isOk());
+    }
+
     @Test
     @WithMockUser(username = "employee", roles = {"USER"})
     void employeeCannotFinanceReviewReimbursement() throws Exception {

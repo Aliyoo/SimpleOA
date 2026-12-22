@@ -92,8 +92,8 @@ api.interceptors.response.use(
       ElMessage.error(message)
     }
 
-    if (status === 401 || status === 403) {
-      console.error('认证错误 (401/403)，询问用户是否重新登录:', error.response)
+    if (status === 401) {
+      console.error('认证错误 (401)，询问用户是否重新登录:', error.response)
       if (!isShowingAuthDialog) {
         isShowingAuthDialog = true
         ElMessageBox.confirm('登录失效，请重新登录。点击"取消"以继续停留在当前页面。', '登录失效', {

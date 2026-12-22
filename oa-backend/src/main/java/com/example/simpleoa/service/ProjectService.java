@@ -47,6 +47,9 @@ public class ProjectService {
         @CacheEvict(cacheNames = "project:manager", allEntries = true)
     })
     public Project createProject(Project project) {
+        if (project.getId() != null) {
+            throw new IllegalArgumentException("创建项目时不能指定项目ID");
+        }
         logger.info("Creating new project: {}", project.getName());
 
         try {

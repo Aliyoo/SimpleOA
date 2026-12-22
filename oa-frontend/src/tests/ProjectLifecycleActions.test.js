@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 
 const source = readFileSync(resolve(__dirname, '../views/Projects.vue'), 'utf8')
+const formSource = readFileSync(resolve(__dirname, '../views/ProjectForm.vue'), 'utf8')
 
 describe('project lifecycle actions', () => {
   it('exposes explicit close and complete actions', () => {
@@ -11,6 +12,10 @@ describe('project lifecycle actions', () => {
     expect(source).toContain("'CLOSED'")
     expect(source).toContain("'COMPLETED'")
     expect(source).toContain('/api/projects/${project.id}/status')
+  })
+
+  it('disables member editing for both terminal statuses in the project form', () => {
+    expect(formSource).toContain("['CLOSED', 'COMPLETED'].includes(projectForm.value.status)")
   })
 
   it('hides lifecycle actions for final statuses and requires project management', () => {

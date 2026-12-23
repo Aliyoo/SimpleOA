@@ -485,9 +485,10 @@ function handleSelectInput(event) {
   }
 }
 
-function handleSearchEscape() {
+function handleSearchEscape(event) {
   if (!props.showSearch) {
     searchKeyword.value = ''
+    event.target?.blur?.()
   }
 }
 

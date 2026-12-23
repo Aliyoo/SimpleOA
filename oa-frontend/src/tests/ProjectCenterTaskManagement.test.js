@@ -39,6 +39,7 @@ describe('P1-D project center and task management restoration', () => {
     expect(personnelSelectorSource).toContain('@input="handleSelectInput"')
     expect(personnelSelectorSource).toContain('@keydown.esc.capture="handleSearchEscape"')
     expect(personnelSelectorSource).toContain('searchKeyword.value = event.target.value')
+    expect(personnelSelectorSource).toContain('event.target?.blur?.()')
     expect(personnelSelectorSource).toContain('employeeNumber.includes(keyword)')
   })
 

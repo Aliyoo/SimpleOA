@@ -1,5 +1,6 @@
 package com.example.simpleoa.controller;
 
+import com.example.simpleoa.dto.ProjectFormalizeRequestDTO;
 import com.example.simpleoa.model.Project;
 import com.example.simpleoa.model.Role;
 import com.example.simpleoa.model.User;
@@ -70,6 +71,36 @@ class ProjectControllerAuthorizationTest {
         verify(projectService, never()).updateProject(any(Project.class));
     }
 
+
+    @Test
+    void assignedManagerCanFormalizeProject() {
+        User manager = user(42L);
+        Project existingProject = new Project();
+        existingProject.setId(7L);
+        existingProject.setManager(manager);
+        authenticate(manager);
+        when(projectService.getProjectById(7L)).thenReturn(existingProject);
+
+        projectController.formalizeProject(7L, new ProjectFormalizeRequestDTO());
+
+        verify(projectService).formalizeProject(org.mockito.ArgumentMatchers.eq(7L), any(ProjectFormalizeRequestDTO.class));
+    }
+
+    @Test
+    void unrelatedEmployeeCannotFormalizeProject() {
+        User manager = user(42L);
+        User employee = user(99L);
+        Project existingProject = new Project();
+        existingProject.setId(7L);
+        existingProject.setManager(manager);
+        authenticate(employee);
+        when(projectService.getProjectById(7L)).thenReturn(existingProject);
+
+        assertThrows(AccessDeniedException.class,
+                () -> projectController.formalizeProject(7L, new ProjectFormalizeRequestDTO()));
+
+        verify(projectService, never()).formalizeProject(any(Long.class), any(ProjectFormalizeRequestDTO.class));
+    }
 
     @Test
     void evaluatorTreatsUnprefixedAdminRoleAsAdministrator() {

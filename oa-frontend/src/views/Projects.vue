@@ -52,6 +52,15 @@
       <!-- 项目列表 -->
       <div class="oa-table-card project-list-surface">
         <BaseTable class="desktop-project-table" :data="filteredProjects" :columns="columns" :show-pagination="false">
+          <template #name="{ row }">
+            <div class="project-name-cell">
+              <el-tag v-if="isNewProject(row)" type="danger" size="small" effect="dark" class="new-project-tag">
+                【新】
+              </el-tag>
+              <span class="project-name-text">{{ row.name }}</span>
+              <el-tag v-if="row.isFormal" type="success" size="small" class="formal-project-tag">正式</el-tag>
+            </div>
+          </template>
           <template #status="{ row }">
             {{ formatStatus(null, null, row.status) }}
           </template>
@@ -92,6 +101,9 @@
           </template>
           <template #action="{ row }">
             <el-button size="small" @click="handleEdit(row)">编辑</el-button>
+            <el-button v-if="canFormalizeProject(row)" size="small" type="primary" plain @click="handleFormalizeProject(row)">
+              转为正式项目
+            </el-button>
             <el-button v-if="canCompleteProject(row)" size="small" type="success" @click="handleCompleteProject(row)">
               正常结项
             </el-button>
@@ -113,7 +125,13 @@
           <div v-if="filteredProjects.length" class="mobile-project-cards__list">
             <article v-for="project in filteredProjects" :key="project.id" class="mobile-project-card">
               <header class="mobile-project-card__header">
-                <h3>{{ project.name }}</h3>
+                <div class="mobile-project-title">
+                  <el-tag v-if="isNewProject(project)" type="danger" size="small" effect="dark" class="new-project-tag">
+                    【新】
+                  </el-tag>
+                  <h3>{{ project.name }}</h3>
+                  <el-tag v-if="project.isFormal" type="success" size="small" class="formal-project-tag">正式</el-tag>
+                </div>
                 <el-tag :type="getProjectStatusType(project.status)" size="small">
                   {{ formatStatus(null, null, project.status) }}
                 </el-tag>
@@ -135,6 +153,9 @@
 
               <footer class="mobile-project-card__actions">
                 <el-button size="small" @click="handleEdit(project)">编辑</el-button>
+                <el-button v-if="canFormalizeProject(project)" size="small" type="primary" plain @click="handleFormalizeProject(project)">
+                  转为正式项目
+                </el-button>
                 <el-button v-if="canCompleteProject(project)" size="small" type="success" @click="handleCompleteProject(project)">
                   正常结项
                 </el-button>
@@ -152,6 +173,91 @@
           <el-empty v-else description="暂无项目" />
         </section>
       </div>
+
+      <!-- 转为正式项目对话框 -->
+      <el-dialog v-model="formalizeDialogVisible" title="转为正式项目" width="760px">
+        <el-alert
+          title="转正确认后可修改项目基本信息、项目类型和总预算；预算不强制立即录入，可稍后补录。"
+          type="info"
+          show-icon
+          :closable="false"
+          class="formalize-alert"
+        />
+        <el-form ref="formalizeFormRef" :model="formalizeForm" :rules="formalizeRules" label-width="110px">
+          <el-form-item label="项目名称" prop="name">
+            <el-input v-model="formalizeForm.name" placeholder="请输入项目名称" />
+          </el-form-item>
+          <el-row :gutter="16">
+            <el-col :span="12">
+              <el-form-item label="开始日期" prop="startDate">
+                <el-date-picker
+                  v-model="formalizeForm.startDate"
+                  type="date"
+                  value-format="YYYY-MM-DD"
+                  :clearable="false"
+                  placeholder="选择开始日期"
+                  style="width: 100%"
+                />
+              </el-form-item>
+            </el-col>
+            <el-col :span="12">
+              <el-form-item label="结束日期" prop="endDate">
+                <el-date-picker
+                  v-model="formalizeForm.endDate"
+                  type="date"
+                  value-format="YYYY-MM-DD"
+                  :clearable="false"
+                  placeholder="选择结束日期"
+                  style="width: 100%"
+                />
+              </el-form-item>
+            </el-col>
+          </el-row>
+          <el-row :gutter="16">
+            <el-col :span="12">
+              <el-form-item label="项目类型" prop="type">
+                <el-input v-model="formalizeForm.type" placeholder="请输入项目类型" />
+              </el-form-item>
+            </el-col>
+            <el-col :span="12">
+              <el-form-item label="优先级" prop="priority">
+                <el-input v-model="formalizeForm.priority" placeholder="请输入优先级" />
+              </el-form-item>
+            </el-col>
+          </el-row>
+          <el-form-item label="总预算" prop="totalBudget">
+            <el-input-number
+              v-model="formalizeForm.totalBudget"
+              :min="0"
+              :precision="2"
+              :controls="false"
+              placeholder="可稍后补录"
+              style="width: 240px"
+            />
+          </el-form-item>
+          <el-form-item label="项目经理" prop="managerId">
+            <PersonnelSelector
+              v-model="formalizeForm.managerId"
+              :multiple="false"
+              placeholder="请选择项目经理"
+              :show-search="false"
+              :show-status-filter="false"
+              :show-employee-number="false"
+              :show-department="true"
+              :include-statuses="['ACTIVE', 'PROBATION']"
+              :filterable="true"
+              :clearable="false"
+            />
+          </el-form-item>
+          <el-form-item label="项目描述" prop="description">
+            <el-input v-model="formalizeForm.description" type="textarea" rows="4" placeholder="请输入项目描述" />
+          </el-form-item>
+        </el-form>
+        <template #footer>
+          <el-button @click="formalizeDialogVisible = false">取消</el-button>
+          <el-button type="primary" :loading="formalizeSubmitting" @click="submitFormalizeProject">确认转正</el-button>
+        </template>
+      </el-dialog>
 
       <!-- 项目成员详情对话框 -->
       <el-dialog v-model="membersDialogVisible" title="项目成员详情" width="600px">
@@ -275,6 +381,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { Warning } from '@element-plus/icons-vue'
 import { useUserStore } from '../stores/user'
 import BaseTable from '@/components/BaseTable.vue'
+import PersonnelSelector from '@/components/PersonnelSelector.vue'
 
 const router = useRouter()
 const userStore = useUserStore()
@@ -282,17 +389,36 @@ const projects = ref([])
 const managerOptions = ref([])
 const membersDialogVisible = ref(false)
 const memberHistoryDialogVisible = ref(false)
+const formalizeDialogVisible = ref(false)
+const formalizeSubmitting = ref(false)
+const formalizeFormRef = ref(null)
+const formalizeTargetProject = ref(null)
 const selectedProject = ref(null)
 const currentMembers = ref([])
 const memberHistory = ref([])
+const formalizeForm = ref({
+  name: '',
+  description: '',
+  startDate: '',
+  endDate: '',
+  priority: null,
+  type: null,
+  totalBudget: null,
+  managerId: null
+})
+const formalizeRules = {
+  name: [{ required: true, message: '请输入项目名称', trigger: 'blur' }],
+  startDate: [{ required: true, message: '请选择开始日期', trigger: 'change' }],
+  endDate: [{ required: true, message: '请选择结束日期', trigger: 'change' }]
+}
 const columns = [
-  { prop: 'name', label: '项目名称', minWidth: 250 },
+  { prop: 'name', label: '项目名称', minWidth: 280, slot: 'name' },
   { prop: 'status', label: '状态', width: 120, slot: 'status' },
   { prop: 'manager', label: '项目经理', width: 140, slot: 'manager' },
   { prop: 'members', label: '项目成员', width: 280, slot: 'members' },
   { prop: 'startDate', label: '开始日期', width: 120, slot: 'startDate' },
   { prop: 'endDate', label: '结束日期', width: 120, slot: 'endDate' },
-  { prop: 'action', label: '操作', width: 430, slot: 'action', fixed: 'right' }
+  { prop: 'action', label: '操作', width: 560, slot: 'action', fixed: 'right' }
 ]
 
 // 搜索表单
@@ -457,6 +583,95 @@ const canCloseProject = (project) => canManageProject(project) && !isLifecycleFi
 const canCompleteProject = (project) =>
   canManageProject(project) && !isLifecycleFinal(project) && project.status !== 'PLANNING'
 
+const canFormalizeProject = (project) =>
+  canManageProject(project) && !isLifecycleFinal(project) && project.isFormal !== true
+
+const isNewProject = (project) => {
+  if (!project.createdAt) return false
+  const createdAt = new Date(project.createdAt)
+  if (Number.isNaN(createdAt.getTime())) return false
+  const now = new Date()
+  return createdAt.getFullYear() === now.getFullYear() && createdAt.getMonth() === now.getMonth()
+}
+
+const toDateInputValue = (value) => {
+  if (!value) return ''
+  if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}/.test(value)) {
+    return value.slice(0, 10)
+  }
+  const date = new Date(value)
+  return Number.isNaN(date.getTime()) ? '' : date.toISOString().slice(0, 10)
+}
+
+const handleFormalizeProject = (project) => {
+  formalizeTargetProject.value = project
+  formalizeForm.value = {
+    name: project.name || '',
+    description: project.description || '',
+    startDate: toDateInputValue(project.startDate),
+    endDate: toDateInputValue(project.endDate),
+    priority: project.priority ?? null,
+    type: project.type ?? null,
+    totalBudget: project.totalBudget ?? null,
+    managerId: project.manager?.id || null
+  }
+  formalizeDialogVisible.value = true
+}
+
+const offerBudgetBackfill = async (project) => {
+  try {
+    await ElMessageBox.confirm(
+      `项目 "${project.name}" 已转为正式项目。总预算可后续补录，是否现在前往项目编辑页？`,
+      '转正成功',
+      {
+        confirmButtonText: '去补录总预算',
+        cancelButtonText: '稍后',
+        type: 'success'
+      }
+    )
+    await router.push(`/projects/edit/${project.id}`)
+  } catch (action) {
+    if (action !== 'cancel' && action !== 'close') {
+      console.warn('预算补录确认框异常:', action)
+    }
+  }
+}
+
+const submitFormalizeProject = async () => {
+  if (!formalizeFormRef.value || !formalizeTargetProject.value) return
+  const valid = await formalizeFormRef.value.validate().catch(() => false)
+  if (!valid) return
+
+  const project = formalizeTargetProject.value
+  formalizeSubmitting.value = true
+  try {
+    const payload = {
+      name: formalizeForm.value.name,
+      description: formalizeForm.value.description,
+      startDate: formalizeForm.value.startDate || null,
+      endDate: formalizeForm.value.endDate || null,
+      priority: formalizeForm.value.priority,
+      type: formalizeForm.value.type,
+      totalBudget: formalizeForm.value.totalBudget ?? null,
+      managerId: formalizeForm.value.managerId
+    }
+    const response = await api.post(`/api/projects/${project.id}/formalize`, payload)
+    const formalizedProject = response.data || project
+    formalizeDialogVisible.value = false
+    await fetchProjects()
+    if (canManageProject(formalizedProject)) {
+      await offerBudgetBackfill(formalizedProject)
+    } else {
+      ElMessage.success('项目已转为正式项目')
+    }
+  } catch (error) {
+    const errorMsg = error.response?.data?.message || error.response?.data?.error || error.message
+    ElMessage.error(`转正失败: ${errorMsg}`)
+  } finally {
+    formalizeSubmitting.value = false
+  }
+}
+
 const updateProjectLifecycleStatus = async (project, status, actionName, confirmMessage) => {
   try {
     await ElMessageBox.confirm(confirmMessage, `${actionName}确认`, {
@@ -582,6 +797,29 @@ onMounted(() => {
 
 .mobile-project-cards {
   display: none;
+}
+
+.project-name-cell,
+.mobile-project-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.project-name-text,
+.mobile-project-title h3 {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.new-project-tag,
+.formal-project-tag {
+  flex-shrink: 0;
+}
+
+.formalize-alert {
+  margin-bottom: 18px;
 }
 
 /* 项目经理信息样式 */

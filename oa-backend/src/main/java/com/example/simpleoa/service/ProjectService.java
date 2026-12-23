@@ -1,5 +1,6 @@
 package com.example.simpleoa.service;
 
+import com.example.simpleoa.dto.ProjectFormalizeRequestDTO;
 import com.example.simpleoa.dto.ProjectOptionDTO;
 import com.example.simpleoa.model.Project;
 import com.example.simpleoa.model.ProjectStatus;
@@ -128,7 +129,7 @@ public class ProjectService {
             throw new RuntimeException("项目ID不能为空");
         }
         
-        Project existingProject = projectRepository.findById(project.getId())
+        Project existingProject = projectRepository.findByIdForUpdate(project.getId())
             .orElseThrow(() -> new RuntimeException("项目不存在"));
 
         // 验证状态转换是否合法（只有状态真正改变时才验证）
@@ -142,10 +143,14 @@ public class ProjectService {
         // 保留关键字段；任务只能通过任务接口变更，避免整实体更新时级联改写在其他项目下的任务
         project.setCreatedAt(existingProject.getCreatedAt());
         project.setCreatedBy(existingProject.getCreatedBy());
-        // 转正与预算扩展字段不通过普通项目编辑覆盖，避免旧表单缺省值清掉服务端状态
+        // 转正生命周期字段不通过普通项目编辑覆盖；总预算允许显式补录/更正，缺省时保留原值
         project.setIsFormal(existingProject.getIsFormal());
         project.setChangeTime(existingProject.getChangeTime());
-        project.setTotalBudget(existingProject.getTotalBudget());
+        if (project.getTotalBudget() == null) {
+            project.setTotalBudget(existingProject.getTotalBudget());
+        } else if (project.getTotalBudget() < 0) {
+            throw new IllegalArgumentException("项目总预算不能为负数");
+        }
         project.setTasks(existingProject.getTasks() != null
                 ? new ArrayList<>(existingProject.getTasks())
                 : new ArrayList<>());
@@ -215,6 +220,75 @@ public class ProjectService {
             }
         }
 
+        return savedProject;
+    }
+
+    @Transactional
+    @Caching(evict = {
+        @CacheEvict(cacheNames = "project:list", allEntries = true),
+        @CacheEvict(cacheNames = "project:user", allEntries = true),
+        @CacheEvict(cacheNames = "project:manager", allEntries = true)
+    })
+    public Project formalizeProject(Long projectId, ProjectFormalizeRequestDTO request) {
+        Project project = projectRepository.findByIdForUpdate(projectId)
+            .orElseThrow(() -> new RuntimeException("项目不存在"));
+
+        if (Boolean.TRUE.equals(project.getIsFormal())) {
+            throw new IllegalStateException("项目已是正式项目，不能重复转正");
+        }
+        if (project.getStatus() != null &&
+            (project.getStatus().isClosedOrCompleted() || project.getStatus() == ProjectStatus.CANCELLED)) {
+            throw new IllegalStateException("已关闭、结项或取消的项目不能转正");
+        }
+
+        ProjectFormalizeRequestDTO changes = request != null ? request : new ProjectFormalizeRequestDTO();
+        Date effectiveStartDate = changes.getStartDate() != null ? changes.getStartDate() : project.getStartDate();
+        Date effectiveEndDate = changes.getEndDate() != null ? changes.getEndDate() : project.getEndDate();
+        if (effectiveStartDate == null || effectiveEndDate == null) {
+            throw new IllegalArgumentException("项目开始日期和结束日期不能为空");
+        }
+        if (effectiveStartDate.after(effectiveEndDate)) {
+            throw new IllegalArgumentException("项目开始日期不能晚于结束日期");
+        }
+
+        if (changes.getName() != null) {
+            String name = changes.getName().trim();
+            if (name.isEmpty()) {
+                throw new IllegalArgumentException("项目名称不能为空");
+            }
+            project.setName(name);
+        }
+        if (changes.getDescription() != null) {
+            project.setDescription(changes.getDescription());
+        }
+        if (changes.getStartDate() != null) {
+            project.setStartDate(changes.getStartDate());
+        }
+        if (changes.getEndDate() != null) {
+            project.setEndDate(changes.getEndDate());
+        }
+        if (changes.getPriority() != null) {
+            project.setPriority(changes.getPriority());
+        }
+        if (changes.getType() != null) {
+            project.setType(changes.getType());
+        }
+        if (changes.getTotalBudget() != null) {
+            if (changes.getTotalBudget() < 0) {
+                throw new IllegalArgumentException("项目总预算不能为负数");
+            }
+            project.setTotalBudget(changes.getTotalBudget());
+        }
+        if (changes.getManagerId() != null) {
+            User manager = userRepository.findById(changes.getManagerId())
+                .orElseThrow(() -> new IllegalArgumentException("项目经理不存在"));
+            project.setManager(manager);
+        }
+
+        project.setIsFormal(true);
+        project.setChangeTime(new Date());
+        Project savedProject = projectRepository.save(project);
+        logger.info("Project {} formalized at {}", projectId, savedProject.getChangeTime());
         return savedProject;
     }
 
@@ -458,7 +532,7 @@ public class ProjectService {
         @CacheEvict(cacheNames = "project:manager", allEntries = true)
     })
     public Project updateStatus(Long projectId, String status) {
-        Project project = projectRepository.findById(projectId)
+        Project project = projectRepository.findByIdForUpdate(projectId)
             .orElseThrow(() -> new RuntimeException("项目不存在"));
 
         ProjectStatus newStatus = ProjectStatus.valueOf(status);

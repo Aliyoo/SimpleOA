@@ -73,7 +73,7 @@ class ProjectServiceSecurityTest {
         updateRequest.setId(7L);
         updateRequest.getTasks().add(foreignTask);
 
-        when(projectRepository.findById(7L)).thenReturn(Optional.of(existingProject));
+        when(projectRepository.findByIdForUpdate(7L)).thenReturn(Optional.of(existingProject));
         when(projectRepository.save(any(Project.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
         Project saved = projectService.updateProject(updateRequest);
@@ -108,7 +108,7 @@ class ProjectServiceSecurityTest {
         Project updateRequest = new Project();
         updateRequest.setId(7L);
 
-        when(projectRepository.findById(7L)).thenReturn(Optional.of(existingProject));
+        when(projectRepository.findByIdForUpdate(7L)).thenReturn(Optional.of(existingProject));
         when(projectRepository.save(any(Project.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
         Project saved = projectService.updateProject(updateRequest);
@@ -119,11 +119,46 @@ class ProjectServiceSecurityTest {
     }
 
     @Test
+    void updateProjectAllowsExplicitTotalBudgetBackfill() {
+        Project existingProject = new Project();
+        existingProject.setId(7L);
+        existingProject.setIsFormal(true);
+        existingProject.setTotalBudget(null);
+
+        Project updateRequest = new Project();
+        updateRequest.setId(7L);
+        updateRequest.setTotalBudget(88000.0);
+
+        when(projectRepository.findByIdForUpdate(7L)).thenReturn(Optional.of(existingProject));
+        when(projectRepository.save(any(Project.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        Project saved = projectService.updateProject(updateRequest);
+
+        assertEquals(88000.0, saved.getTotalBudget());
+    }
+
+    @Test
+    void updateProjectRejectsNegativeTotalBudget() {
+        Project existingProject = new Project();
+        existingProject.setId(7L);
+
+        Project updateRequest = new Project();
+        updateRequest.setId(7L);
+        updateRequest.setTotalBudget(-1.0);
+
+        when(projectRepository.findByIdForUpdate(7L)).thenReturn(Optional.of(existingProject));
+
+        assertThrows(IllegalArgumentException.class, () -> projectService.updateProject(updateRequest));
+
+        verify(projectRepository, never()).save(any(Project.class));
+    }
+
+    @Test
     void updateStatusRejectsLeavingCompletedTerminalState() {
         Project project = new Project();
         project.setId(7L);
         project.setStatus(ProjectStatus.COMPLETED);
-        when(projectRepository.findById(7L)).thenReturn(Optional.of(project));
+        when(projectRepository.findByIdForUpdate(7L)).thenReturn(Optional.of(project));
 
         assertThrows(RuntimeException.class, () -> projectService.updateStatus(7L, "IN_PROGRESS"));
 
@@ -135,7 +170,7 @@ class ProjectServiceSecurityTest {
         Project project = new Project();
         project.setId(7L);
         project.setStatus(ProjectStatus.CLOSED);
-        when(projectRepository.findById(7L)).thenReturn(Optional.of(project));
+        when(projectRepository.findByIdForUpdate(7L)).thenReturn(Optional.of(project));
 
         assertThrows(RuntimeException.class, () -> projectService.updateStatus(7L, "IN_PROGRESS"));
 
@@ -159,7 +194,7 @@ class ProjectServiceSecurityTest {
         updateRequest.setStatus(ProjectStatus.COMPLETED);
         updateRequest.getMembers().add(newMember);
 
-        when(projectRepository.findById(7L)).thenReturn(Optional.of(existingProject));
+        when(projectRepository.findByIdForUpdate(7L)).thenReturn(Optional.of(existingProject));
         when(userRepository.findById(2L)).thenReturn(Optional.of(newMember));
 
         assertThrows(RuntimeException.class, () -> projectService.updateProject(updateRequest));
@@ -184,7 +219,7 @@ class ProjectServiceSecurityTest {
         updateRequest.setStatus(ProjectStatus.COMPLETED);
         updateRequest.getMembers().add(newMember);
 
-        when(projectRepository.findById(7L)).thenReturn(Optional.of(existingProject));
+        when(projectRepository.findByIdForUpdate(7L)).thenReturn(Optional.of(existingProject));
         when(userRepository.findById(2L)).thenReturn(Optional.of(newMember));
 
         assertThrows(RuntimeException.class, () -> projectService.updateProject(updateRequest));

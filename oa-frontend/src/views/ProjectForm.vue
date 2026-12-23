@@ -78,6 +78,16 @@
       <el-form-item label="项目类型" prop="type">
         <el-input v-model="projectForm.type"></el-input>
       </el-form-item>
+      <el-form-item v-if="canEditTotalBudget" label="项目总预算" prop="totalBudget">
+        <el-input-number
+          v-model="projectForm.totalBudget"
+          :min="0"
+          :precision="2"
+          :controls="false"
+          placeholder="请输入项目总预算"
+          style="width: 240px"
+        />
+      </el-form-item>
       <el-form-item>
         <el-button type="primary" v-throttle:2000="submitForm">提交</el-button>
         <el-button @click="resetForm">重置</el-button>
@@ -99,6 +109,7 @@ import PersonnelSelector from '../components/PersonnelSelector.vue'
 const route = useRoute()
 const router = useRouter()
 const projectFormRef = ref(null)
+const initialTotalBudget = ref(null)
 
 const projectForm = ref({
   id: null,
@@ -110,7 +121,9 @@ const projectForm = ref({
   memberIds: [],
   status: '', // 默认状态为空
   priority: '0', // 默认优先级
-  type: '0' // 默认类型
+  type: '0', // 默认类型
+  totalBudget: null,
+  isFormal: false
 })
 
 const formTitle = computed(() => {
@@ -119,6 +132,9 @@ const formTitle = computed(() => {
 
 // 终态项目不允许再调整人员
 const isClosedProject = computed(() => ['CLOSED', 'COMPLETED'].includes(projectForm.value.status))
+
+// 正式项目或已有总预算的项目允许补录/更正总预算；新建和未转正项目不展示该字段
+const canEditTotalBudget = computed(() => projectForm.value.isFormal === true || projectForm.value.totalBudget != null)
 
 const rules = {
   name: [{ required: true, message: '请输入项目名称', trigger: 'blur' }],
@@ -146,6 +162,9 @@ const fetchProject = async (id) => {
     projectForm.value.status = data.status
     projectForm.value.priority = data.priority
     projectForm.value.type = data.type
+    projectForm.value.totalBudget = data.totalBudget ?? null
+    projectForm.value.isFormal = data.isFormal === true
+    initialTotalBudget.value = data.totalBudget ?? null
   } catch (error) {
     ElMessage.error('获取项目详情失败: ' + error.message)
   }
@@ -184,6 +203,10 @@ const submitForm = async () => {
           members: projectForm.value.memberIds ? projectForm.value.memberIds.map((id) => ({ id })) : []
         }
 
+        if (projectForm.value.totalBudget != null && projectForm.value.totalBudget !== initialTotalBudget.value) {
+          payload.totalBudget = projectForm.value.totalBudget
+        }
+
         // 如果是编辑模式，添加id
         if (route.params.id) {
           payload.id = projectForm.value.id
@@ -220,6 +243,9 @@ const resetForm = () => {
   projectForm.value.status = ''
   projectForm.value.priority = '0'
   projectForm.value.type = '0'
+  projectForm.value.totalBudget = null
+  projectForm.value.isFormal = false
+  initialTotalBudget.value = null
   nextTick(() => {
     projectFormRef.value?.clearValidate()
   })

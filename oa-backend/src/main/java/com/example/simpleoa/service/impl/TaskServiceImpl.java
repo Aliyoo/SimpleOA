@@ -98,6 +98,9 @@ public class TaskServiceImpl implements TaskService {
         if (task.getProject() == null || task.getProject().getId() == null) {
             throw new IllegalArgumentException("任务必须关联项目");
         }
+        if (task.getDescription() != null && task.getDescription().length() > 255) {
+            throw new IllegalArgumentException("任务描述不能超过255个字符");
+        }
         if (task.getStartDate() != null && task.getDueDate() != null
                 && task.getDueDate().isBefore(task.getStartDate())) {
             throw new IllegalArgumentException("任务截止日期不能早于开始日期");

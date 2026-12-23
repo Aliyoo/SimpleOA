@@ -57,6 +57,16 @@ class TaskServiceImplTest {
     }
 
     @Test
+    void createTaskRejectsDescriptionLongerThanDatabaseColumn() {
+        Task task = validTask();
+        task.setDescription("x".repeat(256));
+
+        assertThrows(IllegalArgumentException.class, () -> taskService.createTask(task));
+
+        verifyNoInteractions(taskRepository, projectRepository, userRepository);
+    }
+
+    @Test
     void createTaskRejectsMissingAssignee() {
         Task task = validTask();
         User assignee = new User();

@@ -67,7 +67,14 @@
           <el-input v-model="taskForm.name" maxlength="100" show-word-limit placeholder="请输入任务名称" />
         </el-form-item>
         <el-form-item label="任务描述" prop="description">
-          <el-input v-model="taskForm.description" type="textarea" rows="3" placeholder="请输入任务描述" />
+          <el-input
+            v-model="taskForm.description"
+            type="textarea"
+            rows="3"
+            maxlength="255"
+            show-word-limit
+            placeholder="请输入任务描述"
+          />
         </el-form-item>
         <el-form-item label="负责人" prop="assigneeId">
           <PersonnelSelector

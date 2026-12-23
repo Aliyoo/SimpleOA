@@ -67,5 +67,7 @@ describe('P1-D project center and task management restoration', () => {
     expect(routerSource).toContain("ProjectCreate: 'project:view'")
     expect(routerSource).toContain("ProjectEdit: 'project:view'")
     expect(routerSource).toContain("ProjectDetail: 'project:view'")
+    expect(routerSource).toContain("path: 'tasks/new'")
+    expect(routerSource).toContain("redirect: '/tasks'")
   })
 })

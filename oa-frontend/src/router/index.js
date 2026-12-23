@@ -57,6 +57,10 @@ const router = createRouter({
           meta: { requiresAuth: true, pageTitle: '任务管理' }
         },
         {
+          path: 'tasks/new',
+          redirect: '/tasks'
+        },
+        {
           path: 'outsourcing-management',
           name: 'OutsourcingManagement',
           component: () => import('@/views/OutsourcingManagement.vue'),

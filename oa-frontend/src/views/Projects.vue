@@ -399,8 +399,8 @@ const formalizeForm = ref({
   description: '',
   startDate: '',
   endDate: '',
-  priority: '0',
-  type: '0',
+  priority: null,
+  type: null,
   totalBudget: null,
   managerId: null
 })
@@ -606,8 +606,8 @@ const handleFormalizeProject = (project) => {
     description: project.description || '',
     startDate: toDateInputValue(project.startDate),
     endDate: toDateInputValue(project.endDate),
-    priority: project.priority || '0',
-    type: project.type || '0',
+    priority: project.priority ?? null,
+    type: project.type ?? null,
     totalBudget: project.totalBudget ?? null,
     managerId: project.manager?.id || null
   }

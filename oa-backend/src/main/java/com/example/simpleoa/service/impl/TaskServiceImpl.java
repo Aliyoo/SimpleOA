@@ -95,6 +95,9 @@ public class TaskServiceImpl implements TaskService {
             throw new IllegalArgumentException("任务名称不能为空");
         }
         task.setName(task.getName().trim());
+        if (task.getName().codePointCount(0, task.getName().length()) > 255) {
+            throw new IllegalArgumentException("任务名称不能超过255个字符");
+        }
         if (task.getProject() == null || task.getProject().getId() == null) {
             throw new IllegalArgumentException("任务必须关联项目");
         }

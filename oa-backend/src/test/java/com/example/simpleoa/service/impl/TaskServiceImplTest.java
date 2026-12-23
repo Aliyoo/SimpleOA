@@ -46,6 +46,16 @@ class TaskServiceImplTest {
     }
 
     @Test
+    void createTaskRejectsNameLongerThanDatabaseColumn() {
+        Task task = validTask();
+        task.setName("a" + "😀".repeat(255));
+
+        assertThrows(IllegalArgumentException.class, () -> taskService.createTask(task));
+
+        verifyNoInteractions(taskRepository, projectRepository, userRepository);
+    }
+
+    @Test
     void createTaskRejectsDueDateBeforeStartDate() {
         Task task = validTask();
         task.setStartDate(LocalDate.of(2026, 2, 10));

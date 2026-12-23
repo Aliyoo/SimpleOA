@@ -1,5 +1,5 @@
 <template>
-  <div class="personnel-selector">
+  <div class="personnel-selector" @input="handleSelectInput" @keydown.esc.capture="handleSearchEscape">
     <!-- 搜索框 -->
     <div v-if="showSearch" class="search-container">
       <el-input
@@ -43,7 +43,7 @@
       :collapse-tags="multiple && collapseTags"
       :collapse-tags-tooltip="multiple && collapseTagsTooltip"
       :filterable="filterable"
-      :filter-method="showSearch ? filterMethod : undefined"
+      :filter-method="filterMethod"
       @change="handleSelectionChange"
       @visible-change="handleVisibleChange"
       class="personnel-select"
@@ -416,6 +416,9 @@ function handleVisibleChange(visible) {
   if (visible && allUsers.value.length === 0) {
     fetchUsers()
   }
+  if (!visible && !props.showSearch) {
+    searchKeyword.value = ''
+  }
 }
 
 /**
@@ -469,10 +472,23 @@ function getStatusDisplayName(status) {
 }
 
 /**
- * 自定义筛选方法
+ * 自定义筛选方法。隐藏外部搜索框时以原生 input/Esc 事件同步关键词，
+ * 避免 el-select 在 Esc 后因 previousQuery 缓存跳过回调。
  */
 function filterMethod() {
   return true
+}
+
+function handleSelectInput(event) {
+  if (!props.showSearch && event.target instanceof HTMLInputElement) {
+    searchKeyword.value = event.target.value
+  }
+}
+
+function handleSearchEscape() {
+  if (!props.showSearch) {
+    searchKeyword.value = ''
+  }
 }
 
 /**

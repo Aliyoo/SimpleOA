@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { mount } from '@vue/test-utils'
+import { mount, flushPromises } from '@vue/test-utils'
 import PersonnelSelector from '../components/PersonnelSelector.vue'
 import { ElSelect, ElOption, ElInput, ElTag, ElButton } from 'element-plus'
 
@@ -113,5 +113,21 @@ describe('PersonnelSelector', () => {
     await wrapper.setProps({ multiple: true, modelValue: [1, 2] })
     wrapper.vm.removeUser(1)
     expect(wrapper.vm.selectedValue).toEqual([2])
+  })
+
+  it('禁用时不提供已选成员删除入口', async () => {
+    await wrapper.setProps({
+      multiple: true,
+      modelValue: [1, 2],
+      showSelectedInfo: true,
+      disabled: true
+    })
+    await flushPromises()
+
+    expect(wrapper.findAll('.selected-user-tag .el-tag__close')).toHaveLength(0)
+    expect(wrapper.find('.selected-header .el-button').exists()).toBe(false)
+
+    wrapper.vm.removeUser(1)
+    expect(wrapper.vm.selectedValue).toEqual([1, 2])
   })
 })

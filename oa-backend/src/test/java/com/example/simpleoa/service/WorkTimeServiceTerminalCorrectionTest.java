@@ -49,6 +49,30 @@ class WorkTimeServiceTerminalCorrectionTest {
     }
 
     @Test
+    void singleSubmissionRejectsMissingDate() {
+        WorkTimeRecord record = workTimeRecord(projectWithStatus(ProjectStatus.IN_PROGRESS));
+        record.setDate(null);
+
+        IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
+                () -> workTimeService.submitWorkTime(record, ordinaryUser()));
+
+        assertEquals("工时日期不能为空", error.getMessage());
+        verify(workTimeRecordRepository, never()).save(any(WorkTimeRecord.class));
+    }
+
+    @Test
+    void batchSubmissionRejectsMissingHoursBeforeUpsert() {
+        WorkTimeRecord record = workTimeRecord(projectWithStatus(ProjectStatus.IN_PROGRESS));
+        record.setHours(null);
+
+        IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
+                () -> workTimeService.submitBatchWorkTime(List.of(record), ordinaryUser()));
+
+        assertEquals("工时小时数不能为空", error.getMessage());
+        verify(workTimeRecordRepository, never()).saveAll(anyList());
+    }
+
+    @Test
     void completedProjectRejectsOrdinaryWorkTimeSubmission() {
         Project project = projectWithStatus(ProjectStatus.COMPLETED);
         WorkTimeRecord record = workTimeRecord(project);

@@ -50,6 +50,7 @@ public class WorkTimeService {
         if (workTimeRecord.getId() != null) {
             throw new IllegalArgumentException("工时创建请求不能携带既有记录ID");
         }
+        validateRequiredWorkTimeFields(workTimeRecord);
         Project project = null;
         if (workTimeRecord.getProject() != null && workTimeRecord.getProject().getId() != null) {
             project = projectService.getProjectById(workTimeRecord.getProject().getId());
@@ -81,6 +82,9 @@ public class WorkTimeService {
     }
 
     public List<WorkTimeRecord> submitBatchWorkTime(List<WorkTimeRecord> workTimeRecords, User currentUser) {
+        for (WorkTimeRecord record : workTimeRecords) {
+            validateRequiredWorkTimeFields(record);
+        }
         Set<Long> distinctProjectIds = workTimeRecords.stream()
                 .filter(r -> r.getProject() != null && r.getProject().getId() != null)
                 .map(r -> r.getProject().getId())
@@ -216,6 +220,21 @@ public class WorkTimeService {
         }
 
         return savedRecords;
+    }
+
+    private void validateRequiredWorkTimeFields(WorkTimeRecord record) {
+        if (record.getUser() == null || record.getUser().getId() == null) {
+            throw new IllegalArgumentException("工时记录必须关联用户");
+        }
+        if (record.getProject() == null || record.getProject().getId() == null) {
+            throw new IllegalArgumentException("工时记录必须关联项目");
+        }
+        if (record.getDate() == null) {
+            throw new IllegalArgumentException("工时日期不能为空");
+        }
+        if (record.getHours() == null) {
+            throw new IllegalArgumentException("工时小时数不能为空");
+        }
     }
 
     private void validateTerminalProjectWorkTime(Project project, WorkTimeRecord record, User currentUser) {

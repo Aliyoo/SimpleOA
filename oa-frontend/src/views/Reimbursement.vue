@@ -1071,9 +1071,9 @@ const fetchProjects = async () => {
   try {
     const response = await api.get(`/api/projects/user/${currentUser.value.id}`)
     // API 返回格式: { code: 200, message: "操作成功", data: [...] }
-    // 已结项项目不可报销，直接过滤掉
+    // 终态项目不可报销，直接过滤掉
     projectList.value = (response.data.data || response.data || []).filter(
-      (project) => project.status !== 'CLOSED'
+      (project) => !['CLOSED', 'COMPLETED'].includes(project.status)
     )
   } catch (error) {
     console.error('获取项目列表失败:', error)

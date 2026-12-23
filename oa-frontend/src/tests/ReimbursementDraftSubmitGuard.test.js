@@ -10,4 +10,9 @@ describe('reimbursement submit flow', () => {
     expect(reimbursementSource).toContain('if (!draftSaved || !reimbursementForm.id)')
     expect(reimbursementSource).toContain('return false')
   })
+
+  it('filters both terminal statuses out of reimbursement project options', () => {
+    expect(reimbursementSource).toContain("!['CLOSED', 'COMPLETED'].includes(project.status)")
+    expect(reimbursementSource).not.toContain("project.status !== 'CLOSED'")
+  })
 })

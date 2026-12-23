@@ -26,6 +26,7 @@ describe('project formalization and new badge', () => {
 
   it('offers total budget backfill through project editing after formalization', () => {
     expect(projectsSource).toContain('总预算可后续补录')
+    expect(projectsSource).toContain('if (canManageProject(formalizedProject))')
     expect(projectsSource).toContain('router.push(`/projects/edit/${project.id}`)')
     expect(projectFormSource).toContain('canEditTotalBudget')
     expect(projectFormSource).toContain('projectForm.value.totalBudget = data.totalBudget ?? null')

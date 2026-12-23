@@ -655,10 +655,15 @@ const submitFormalizeProject = async () => {
       totalBudget: formalizeForm.value.totalBudget ?? null,
       managerId: formalizeForm.value.managerId
     }
-    await api.post(`/api/projects/${project.id}/formalize`, payload)
+    const response = await api.post(`/api/projects/${project.id}/formalize`, payload)
+    const formalizedProject = response.data || project
     formalizeDialogVisible.value = false
     await fetchProjects()
-    await offerBudgetBackfill(project)
+    if (canManageProject(formalizedProject)) {
+      await offerBudgetBackfill(formalizedProject)
+    } else {
+      ElMessage.success('项目已转为正式项目')
+    }
   } catch (error) {
     const errorMsg = error.response?.data?.message || error.response?.data?.error || error.message
     ElMessage.error(`转正失败: ${errorMsg}`)

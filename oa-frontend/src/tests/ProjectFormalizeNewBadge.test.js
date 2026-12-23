@@ -1,0 +1,30 @@
+import { describe, expect, it } from 'vitest'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+
+const projectsSource = readFileSync(resolve(__dirname, '../views/Projects.vue'), 'utf8')
+const budgetSource = readFileSync(resolve(__dirname, '../views/BudgetManagement.vue'), 'utf8')
+
+describe('project formalization and new badge', () => {
+  it('exposes formalization only for manageable temporary non-final projects', () => {
+    expect(projectsSource).toContain('转为正式项目')
+    expect(projectsSource).toContain('canFormalizeProject(row)')
+    expect(projectsSource).toContain('canManageProject(project) && !isLifecycleFinal(project) && project.isFormal !== true')
+    expect(projectsSource).toContain('/api/projects/${project.id}/formalize')
+  })
+
+  it('marks projects created in the current natural month with the new badge', () => {
+    expect(projectsSource).toContain('【新】')
+    expect(projectsSource).toContain('createdAt.getFullYear() === now.getFullYear()')
+    expect(projectsSource).toContain('createdAt.getMonth() === now.getMonth()')
+    expect(projectsSource).not.toContain('changeTime')
+  })
+
+  it('offers budget backfill and deep-links budget creation to the formalized project', () => {
+    expect(projectsSource).toContain('预算可后续补录')
+    expect(projectsSource).toContain("query: { projectId: project.id, create: '1' }")
+    expect(budgetSource).toContain('applyProjectQuery')
+    expect(budgetSource).toContain("route.query.create === '1'")
+    expect(budgetSource).toContain('budgetForm.projectId = projectId')
+  })
+})

@@ -1,5 +1,6 @@
 package com.example.simpleoa.service;
 
+import com.example.simpleoa.dto.ProjectFormalizeRequestDTO;
 import com.example.simpleoa.dto.ProjectOptionDTO;
 import com.example.simpleoa.model.Project;
 import com.example.simpleoa.model.ProjectStatus;
@@ -215,6 +216,72 @@ public class ProjectService {
             }
         }
 
+        return savedProject;
+    }
+
+    @Transactional
+    @Caching(evict = {
+        @CacheEvict(cacheNames = "project:list", allEntries = true),
+        @CacheEvict(cacheNames = "project:user", allEntries = true),
+        @CacheEvict(cacheNames = "project:manager", allEntries = true)
+    })
+    public Project formalizeProject(Long projectId, ProjectFormalizeRequestDTO request) {
+        Project project = projectRepository.findById(projectId)
+            .orElseThrow(() -> new RuntimeException("项目不存在"));
+
+        if (Boolean.TRUE.equals(project.getIsFormal())) {
+            throw new IllegalStateException("项目已是正式项目，不能重复转正");
+        }
+        if (project.getStatus() != null &&
+            (project.getStatus().isClosedOrCompleted() || project.getStatus() == ProjectStatus.CANCELLED)) {
+            throw new IllegalStateException("已关闭、结项或取消的项目不能转正");
+        }
+
+        ProjectFormalizeRequestDTO changes = request != null ? request : new ProjectFormalizeRequestDTO();
+        Date effectiveStartDate = changes.getStartDate() != null ? changes.getStartDate() : project.getStartDate();
+        Date effectiveEndDate = changes.getEndDate() != null ? changes.getEndDate() : project.getEndDate();
+        if (effectiveStartDate != null && effectiveEndDate != null && effectiveStartDate.after(effectiveEndDate)) {
+            throw new IllegalArgumentException("项目开始日期不能晚于结束日期");
+        }
+
+        if (changes.getName() != null) {
+            String name = changes.getName().trim();
+            if (name.isEmpty()) {
+                throw new IllegalArgumentException("项目名称不能为空");
+            }
+            project.setName(name);
+        }
+        if (changes.getDescription() != null) {
+            project.setDescription(changes.getDescription());
+        }
+        if (changes.getStartDate() != null) {
+            project.setStartDate(changes.getStartDate());
+        }
+        if (changes.getEndDate() != null) {
+            project.setEndDate(changes.getEndDate());
+        }
+        if (changes.getPriority() != null) {
+            project.setPriority(changes.getPriority());
+        }
+        if (changes.getType() != null) {
+            project.setType(changes.getType());
+        }
+        if (changes.getTotalBudget() != null) {
+            if (changes.getTotalBudget() < 0) {
+                throw new IllegalArgumentException("项目总预算不能为负数");
+            }
+            project.setTotalBudget(changes.getTotalBudget());
+        }
+        if (changes.getManagerId() != null) {
+            User manager = userRepository.findById(changes.getManagerId())
+                .orElseThrow(() -> new IllegalArgumentException("项目经理不存在"));
+            project.setManager(manager);
+        }
+
+        project.setIsFormal(true);
+        project.setChangeTime(new Date());
+        Project savedProject = projectRepository.save(project);
+        logger.info("Project {} formalized at {}", projectId, savedProject.getChangeTime());
         return savedProject;
     }
 

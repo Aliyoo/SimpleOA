@@ -383,12 +383,14 @@ import { ref, reactive, computed, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { ArrowDown } from '@element-plus/icons-vue'
 import api from '../utils/axios.js'
+import { useRoute } from 'vue-router'
 import { useUserStore } from '@/stores/user'
 import BaseTable from '@/components/BaseTable.vue'
 
 // --- Refs and Reactive Variables ---
 
 const userStore = useUserStore()
+const route = useRoute()
 const activeTab = ref('budgetList')
 
 // Budget List
@@ -954,9 +956,22 @@ const formatDate = (dateString) => {
   return date.toLocaleDateString('zh-CN')
 }
 
+const applyProjectQuery = () => {
+  const projectId = Number(route.query.projectId)
+  if (!Number.isFinite(projectId) || projectId <= 0) return
+  if (!projectOptions.value.some((project) => project.id === projectId)) return
+
+  searchForm.projectId = projectId
+  if (route.query.create === '1' && canCreateBudget.value) {
+    handleCreateBudget()
+    budgetForm.projectId = projectId
+  }
+}
+
 // --- Lifecycle Hook ---
-onMounted(() => {
-  fetchProjectsForSelect() // Fetch projects for the dropdown first
+onMounted(async () => {
+  await fetchProjectsForSelect() // Fetch projects for the dropdown first
+  applyProjectQuery()
   fetchBudgets() // Then fetch budgets with search/pagination
   fetchBudgetAlerts()
 })

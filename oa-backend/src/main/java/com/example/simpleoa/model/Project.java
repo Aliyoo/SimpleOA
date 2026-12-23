@@ -76,5 +76,17 @@ public class Project {
 
     @Column(name = "created_by")
     private Long createdBy;
+
+    @PrePersist
+    protected void onCreate() {
+        Date now = new Date();
+        createdAt = now;
+        updatedAt = now;
+    }
+
+    @PreUpdate
+    protected void onUpdate() {
+        updatedAt = new Date();
+    }
 }
 

@@ -1,5 +1,6 @@
 package com.example.simpleoa.controller;
 
+import com.example.simpleoa.dto.ProjectFormalizeRequestDTO;
 import com.example.simpleoa.dto.ProjectOptionDTO;
 import com.example.simpleoa.model.BudgetExpense;
 import com.example.simpleoa.model.Project;
@@ -127,6 +128,13 @@ public class ProjectController {
     public Project updateStatus(@PathVariable Long projectId, @RequestParam String status) {
         requireProjectManagement(projectId);
         return projectService.updateStatus(projectId, status);
+    }
+
+    @PostMapping("/{projectId}/formalize")
+    public Project formalizeProject(@PathVariable Long projectId,
+                                    @RequestBody(required = false) ProjectFormalizeRequestDTO request) {
+        requireProjectManagement(projectId);
+        return projectService.formalizeProject(projectId, request);
     }
 
     @GetMapping("/{projectId}/tasks")

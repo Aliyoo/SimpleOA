@@ -1,5 +1,5 @@
 <template>
-  <div class="personnel-selector" @keydown.esc.capture="handleSearchEscape">
+  <div class="personnel-selector">
     <!-- 搜索框 -->
     <div v-if="showSearch" class="search-container">
       <el-input
@@ -43,7 +43,7 @@
       :collapse-tags="multiple && collapseTags"
       :collapse-tags-tooltip="multiple && collapseTagsTooltip"
       :filterable="filterable"
-      :filter-method="filterMethod"
+      :filter-method="showSearch ? filterMethod : undefined"
       @change="handleSelectionChange"
       @visible-change="handleVisibleChange"
       class="personnel-select"
@@ -471,17 +471,8 @@ function getStatusDisplayName(status) {
 /**
  * 自定义筛选方法
  */
-function filterMethod(query) {
-  if (!props.showSearch) {
-    searchKeyword.value = query || ''
-  }
+function filterMethod() {
   return true
-}
-
-function handleSearchEscape() {
-  if (!props.showSearch) {
-    searchKeyword.value = ''
-  }
 }
 
 /**

@@ -34,12 +34,10 @@ describe('P1-D project center and task management restoration', () => {
     expect(taskManagerSource).toContain("Array.from(value || '').length > 255")
   })
 
-  it('filters personnel by the inline dropdown keyword when the external search box is hidden', () => {
+  it('uses native personnel dropdown filtering when the external search box is hidden', () => {
     expect(taskManagerSource).toContain(':show-search="false"')
-    expect(personnelSelectorSource).toContain('if (!props.showSearch)')
-    expect(personnelSelectorSource).toContain("searchKeyword.value = query || ''")
-    expect(personnelSelectorSource).toContain('@keydown.esc.capture="handleSearchEscape"')
-    expect(personnelSelectorSource).toContain("searchKeyword.value = ''")
+    expect(personnelSelectorSource).toContain(':filter-method="showSearch ? filterMethod : undefined"')
+    expect(personnelSelectorSource).not.toContain('handleSearchEscape')
   })
 
   it('does not shift date-only values through UTC formatting', () => {

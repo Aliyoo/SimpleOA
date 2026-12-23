@@ -6,6 +6,7 @@ import com.example.simpleoa.model.User;
 import com.example.simpleoa.service.ProjectPermissionEvaluator;
 import com.example.simpleoa.service.ProjectService;
 import com.example.simpleoa.service.TaskService;
+import jakarta.persistence.EntityNotFoundException;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.access.AccessDeniedException;
@@ -108,6 +109,35 @@ class TaskControllerAuthorizationTest {
         assertThrows(AccessDeniedException.class, () -> taskController.deleteTask(Map.of("id", 11L)));
 
         verify(taskService, never()).deleteTask(11L);
+    }
+
+    @Test
+    void createTaskWithoutProjectIsRejectedAsInvalidInput() {
+        authenticate(user(42L));
+
+        assertThrows(IllegalArgumentException.class, () -> taskController.createTask(new Task()));
+
+        verify(taskService, never()).createTask(any(Task.class));
+    }
+
+    @Test
+    void createTaskWithMissingProjectIsRejectedAsMissingEntity() {
+        Task task = taskInProject(7L);
+        authenticate(user(42L));
+        when(projectService.getProjectById(7L)).thenReturn(null);
+
+        assertThrows(EntityNotFoundException.class, () -> taskController.createTask(task));
+
+        verify(taskService, never()).createTask(any(Task.class));
+    }
+
+    @Test
+    void updateTaskWithoutIdIsRejectedAsInvalidInput() {
+        authenticate(user(42L));
+
+        assertThrows(IllegalArgumentException.class, () -> taskController.updateTask(new Task()));
+
+        verify(taskService, never()).updateTask(any(Task.class));
     }
 
     @Test

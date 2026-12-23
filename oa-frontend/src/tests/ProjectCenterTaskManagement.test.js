@@ -31,6 +31,7 @@ describe('P1-D project center and task management restoration', () => {
     expect(taskManagerSource).toContain('<PersonnelSelector')
     expect(taskManagerSource).toContain(":include-statuses=\"['ACTIVE', 'PROBATION']\"")
     expect(taskManagerSource).toContain('截止日期不能早于开始日期')
+    expect(taskManagerSource).toContain("Array.from(value || '').length > 255")
   })
 
   it('filters personnel by the inline dropdown keyword when the external search box is hidden', () => {

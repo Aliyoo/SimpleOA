@@ -71,9 +71,7 @@
             v-model="taskForm.description"
             type="textarea"
             rows="3"
-            maxlength="255"
-            show-word-limit
-            placeholder="请输入任务描述"
+            placeholder="请输入任务描述（最多255个字符）"
           />
         </el-form-item>
         <el-form-item label="负责人" prop="assigneeId">
@@ -198,6 +196,18 @@ const rules = {
   ],
   status: [{ required: true, message: '请选择状态', trigger: 'change' }],
   priority: [{ required: true, message: '请选择优先级', trigger: 'change' }],
+  description: [
+    {
+      validator: (rule, value, callback) => {
+        if (Array.from(value || '').length > 255) {
+          callback(new Error('任务描述不能超过255个字符'))
+          return
+        }
+        callback()
+      },
+      trigger: 'blur'
+    }
+  ],
   dueDate: [
     {
       validator: (rule, value, callback) => {

@@ -59,11 +59,25 @@ class TaskServiceImplTest {
     @Test
     void createTaskRejectsDescriptionLongerThanDatabaseColumn() {
         Task task = validTask();
-        task.setDescription("x".repeat(256));
+        task.setDescription("a" + "😀".repeat(255));
 
         assertThrows(IllegalArgumentException.class, () -> taskService.createTask(task));
 
         verifyNoInteractions(taskRepository, projectRepository, userRepository);
+    }
+
+    @Test
+    void createTaskAcceptsSupplementaryCharactersWithinDatabaseCharacterLimit() {
+        Task task = validTask();
+        task.setDescription("😀".repeat(255));
+        Project project = task.getProject();
+        when(projectRepository.findById(7L)).thenReturn(Optional.of(project));
+        when(taskRepository.save(task)).thenReturn(task);
+
+        Task saved = taskService.createTask(task);
+
+        assertEquals(task, saved);
+        verify(taskRepository).save(task);
     }
 
     @Test

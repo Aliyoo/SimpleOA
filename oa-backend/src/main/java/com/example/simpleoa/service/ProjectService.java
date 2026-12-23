@@ -129,7 +129,7 @@ public class ProjectService {
             throw new RuntimeException("项目ID不能为空");
         }
         
-        Project existingProject = projectRepository.findById(project.getId())
+        Project existingProject = projectRepository.findByIdForUpdate(project.getId())
             .orElseThrow(() -> new RuntimeException("项目不存在"));
 
         // 验证状态转换是否合法（只有状态真正改变时才验证）
@@ -230,7 +230,7 @@ public class ProjectService {
         @CacheEvict(cacheNames = "project:manager", allEntries = true)
     })
     public Project formalizeProject(Long projectId, ProjectFormalizeRequestDTO request) {
-        Project project = projectRepository.findById(projectId)
+        Project project = projectRepository.findByIdForUpdate(projectId)
             .orElseThrow(() -> new RuntimeException("项目不存在"));
 
         if (Boolean.TRUE.equals(project.getIsFormal())) {
@@ -532,7 +532,7 @@ public class ProjectService {
         @CacheEvict(cacheNames = "project:manager", allEntries = true)
     })
     public Project updateStatus(Long projectId, String status) {
-        Project project = projectRepository.findById(projectId)
+        Project project = projectRepository.findByIdForUpdate(projectId)
             .orElseThrow(() -> new RuntimeException("项目不存在"));
 
         ProjectStatus newStatus = ProjectStatus.valueOf(status);

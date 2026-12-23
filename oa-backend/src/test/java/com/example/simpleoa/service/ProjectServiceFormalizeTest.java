@@ -50,7 +50,7 @@ class ProjectServiceFormalizeTest {
         request.setStartDate(new Date(1735689600000L));
         request.setEndDate(new Date(1767225600000L));
 
-        when(projectRepository.findById(7L)).thenReturn(Optional.of(project));
+        when(projectRepository.findByIdForUpdate(7L)).thenReturn(Optional.of(project));
         when(userRepository.findById(42L)).thenReturn(Optional.of(manager));
         when(projectRepository.save(any(Project.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
@@ -64,12 +64,13 @@ class ProjectServiceFormalizeTest {
         assertEquals("software", saved.getType());
         assertEquals(120000.0, saved.getTotalBudget());
         assertEquals(manager, saved.getManager());
+        verify(projectRepository).findByIdForUpdate(7L);
     }
 
     @Test
     void formalizeAllowsBudgetToRemainEmptyForLaterBackfill() {
         Project project = temporaryProject();
-        when(projectRepository.findById(7L)).thenReturn(Optional.of(project));
+        when(projectRepository.findByIdForUpdate(7L)).thenReturn(Optional.of(project));
         when(projectRepository.save(any(Project.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
         Project saved = projectService.formalizeProject(7L, null);
@@ -83,7 +84,7 @@ class ProjectServiceFormalizeTest {
     void formalizeRejectsAlreadyFormalProject() {
         Project project = temporaryProject();
         project.setIsFormal(true);
-        when(projectRepository.findById(7L)).thenReturn(Optional.of(project));
+        when(projectRepository.findByIdForUpdate(7L)).thenReturn(Optional.of(project));
 
         assertThrows(IllegalStateException.class,
                 () -> projectService.formalizeProject(7L, new ProjectFormalizeRequestDTO()));
@@ -95,7 +96,7 @@ class ProjectServiceFormalizeTest {
     void formalizeRejectsClosedProject() {
         Project project = temporaryProject();
         project.setStatus(ProjectStatus.CLOSED);
-        when(projectRepository.findById(7L)).thenReturn(Optional.of(project));
+        when(projectRepository.findByIdForUpdate(7L)).thenReturn(Optional.of(project));
 
         assertThrows(IllegalStateException.class,
                 () -> projectService.formalizeProject(7L, new ProjectFormalizeRequestDTO()));
@@ -107,7 +108,7 @@ class ProjectServiceFormalizeTest {
     void formalizeRejectsCancelledProject() {
         Project project = temporaryProject();
         project.setStatus(ProjectStatus.CANCELLED);
-        when(projectRepository.findById(7L)).thenReturn(Optional.of(project));
+        when(projectRepository.findByIdForUpdate(7L)).thenReturn(Optional.of(project));
 
         assertThrows(IllegalStateException.class,
                 () -> projectService.formalizeProject(7L, new ProjectFormalizeRequestDTO()));
@@ -120,7 +121,7 @@ class ProjectServiceFormalizeTest {
         Project project = temporaryProject();
         ProjectFormalizeRequestDTO request = new ProjectFormalizeRequestDTO();
         request.setTotalBudget(-1.0);
-        when(projectRepository.findById(7L)).thenReturn(Optional.of(project));
+        when(projectRepository.findByIdForUpdate(7L)).thenReturn(Optional.of(project));
 
         assertThrows(IllegalArgumentException.class, () -> projectService.formalizeProject(7L, request));
 
@@ -133,7 +134,7 @@ class ProjectServiceFormalizeTest {
         ProjectFormalizeRequestDTO request = new ProjectFormalizeRequestDTO();
         request.setStartDate(new Date(1767225600000L));
         request.setEndDate(new Date(1735689600000L));
-        when(projectRepository.findById(7L)).thenReturn(Optional.of(project));
+        when(projectRepository.findByIdForUpdate(7L)).thenReturn(Optional.of(project));
 
         assertThrows(IllegalArgumentException.class, () -> projectService.formalizeProject(7L, request));
 
@@ -145,7 +146,7 @@ class ProjectServiceFormalizeTest {
         Project project = temporaryProject();
         project.setStartDate(null);
         project.setEndDate(null);
-        when(projectRepository.findById(7L)).thenReturn(Optional.of(project));
+        when(projectRepository.findByIdForUpdate(7L)).thenReturn(Optional.of(project));
 
         assertThrows(IllegalArgumentException.class,
                 () -> projectService.formalizeProject(7L, new ProjectFormalizeRequestDTO()));

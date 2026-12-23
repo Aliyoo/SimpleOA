@@ -3,13 +3,20 @@ package com.example.simpleoa.repository;
 import com.example.simpleoa.dto.ProjectOptionDTO;
 import com.example.simpleoa.model.Project;
 import com.example.simpleoa.model.ProjectStatus;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.util.List;
+import java.util.Optional;
 
 public interface ProjectRepository extends JpaRepository<Project, Long> {
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT p FROM Project p WHERE p.id = :id")
+    Optional<Project> findByIdForUpdate(@Param("id") Long id);
+
     // 按项目名称查询
     List<Project> findByName(String name);
 

@@ -6,6 +6,7 @@ import com.example.simpleoa.model.User;
 import com.example.simpleoa.service.ProjectPermissionEvaluator;
 import com.example.simpleoa.service.ProjectService;
 import com.example.simpleoa.service.TaskService;
+import jakarta.persistence.EntityNotFoundException;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -42,7 +43,7 @@ public class TaskController {
         try {
             Task saved = taskService.createTask(task);
             return ResponseEntity.ok(saved);
-        } catch (IllegalArgumentException e) {
+        } catch (IllegalArgumentException | EntityNotFoundException e) {
             return badRequest("Failed to create task", e);
         } catch (Exception e) {
             return internalError("Failed to create task", e);
@@ -58,6 +59,8 @@ public class TaskController {
         try {
             Task updated = taskService.updateTask(task);
             return ResponseEntity.ok(updated);
+        } catch (IllegalArgumentException | EntityNotFoundException e) {
+            return badRequest("Failed to update task", e);
         } catch (Exception e) {
             return internalError("Failed to update task", e);
         }

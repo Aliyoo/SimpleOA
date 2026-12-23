@@ -100,6 +100,7 @@
             {{ formatDate(null, null, row.endDate) }}
           </template>
           <template #action="{ row }">
+            <el-button size="small" type="primary" plain @click="handleViewDetail(row)">详情</el-button>
             <el-button size="small" @click="handleEdit(row)">编辑</el-button>
             <el-button v-if="canFormalizeProject(row)" size="small" type="primary" plain @click="handleFormalizeProject(row)">
               转为正式项目
@@ -152,6 +153,7 @@
               </dl>
 
               <footer class="mobile-project-card__actions">
+                <el-button size="small" type="primary" plain @click="handleViewDetail(project)">详情</el-button>
                 <el-button size="small" @click="handleEdit(project)">编辑</el-button>
                 <el-button v-if="canFormalizeProject(project)" size="small" type="primary" plain @click="handleFormalizeProject(project)">
                   转为正式项目
@@ -558,6 +560,10 @@ const handleCreate = () => {
   router.push('/projects/new')
 }
 
+const handleViewDetail = (project) => {
+  router.push(`/projects/${project.id}`)
+}
+
 const handleEdit = (project) => {
   router.push(`/projects/edit/${project.id}`)
 }
@@ -788,7 +794,7 @@ onMounted(() => {
   fetchProjects()
   fetchManagers()
 })
-</script setup>
+</script>
 
 <style scoped>
 .projects-container {

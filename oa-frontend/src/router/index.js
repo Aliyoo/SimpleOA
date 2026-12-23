@@ -329,6 +329,9 @@ const router = createRouter({
 const routePermissionMap = {
   Dashboard: 'dashboard:view',
   Projects: 'project:view',
+  ProjectCreate: 'project:view',
+  ProjectEdit: 'project:view',
+  ProjectDetail: 'project:view',
   Tasks: 'task:view',
   OutsourcingManagement: 'outsourcing:view',
   PaymentManagement: 'payment:view',

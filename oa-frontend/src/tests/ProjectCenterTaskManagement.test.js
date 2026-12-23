@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 
 const taskManagerSource = readFileSync(resolve(__dirname, '../components/TaskManager.vue'), 'utf8')
+const personnelSelectorSource = readFileSync(resolve(__dirname, '../components/PersonnelSelector.vue'), 'utf8')
 const tasksSource = readFileSync(resolve(__dirname, '../views/Tasks.vue'), 'utf8')
 const detailSource = readFileSync(resolve(__dirname, '../views/ProjectDetail.vue'), 'utf8')
 const projectsSource = readFileSync(resolve(__dirname, '../views/Projects.vue'), 'utf8')
@@ -30,6 +31,12 @@ describe('P1-D project center and task management restoration', () => {
     expect(taskManagerSource).toContain('<PersonnelSelector')
     expect(taskManagerSource).toContain(":include-statuses=\"['ACTIVE', 'PROBATION']\"")
     expect(taskManagerSource).toContain('截止日期不能早于开始日期')
+  })
+
+  it('filters personnel by the inline dropdown keyword when the external search box is hidden', () => {
+    expect(taskManagerSource).toContain(':show-search="false"')
+    expect(personnelSelectorSource).toContain('if (!props.showSearch)')
+    expect(personnelSelectorSource).toContain("searchKeyword.value = query || ''")
   })
 
   it('does not shift date-only values through UTC formatting', () => {

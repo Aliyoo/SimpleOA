@@ -472,7 +472,9 @@ function getStatusDisplayName(status) {
  * 自定义筛选方法
  */
 function filterMethod(query) {
-  // 由于我们使用外部搜索框，这里返回true让所有选项显示
+  if (!props.showSearch) {
+    searchKeyword.value = query || ''
+  }
   return true
 }
 

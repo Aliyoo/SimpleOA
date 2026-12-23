@@ -29,6 +29,7 @@ describe('project formalization and new badge', () => {
     expect(projectsSource).toContain('router.push(`/projects/edit/${project.id}`)')
     expect(projectFormSource).toContain('canEditTotalBudget')
     expect(projectFormSource).toContain('projectForm.value.totalBudget = data.totalBudget ?? null')
-    expect(projectFormSource).toContain('payload.totalBudget = projectForm.value.totalBudget')
+    expect(projectFormSource).toContain('initialTotalBudget.value = data.totalBudget ?? null')
+    expect(projectFormSource).toContain('projectForm.value.totalBudget !== initialTotalBudget.value')
   })
 })

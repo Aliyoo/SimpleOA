@@ -109,6 +109,7 @@ import PersonnelSelector from '../components/PersonnelSelector.vue'
 const route = useRoute()
 const router = useRouter()
 const projectFormRef = ref(null)
+const initialTotalBudget = ref(null)
 
 const projectForm = ref({
   id: null,
@@ -163,6 +164,7 @@ const fetchProject = async (id) => {
     projectForm.value.type = data.type
     projectForm.value.totalBudget = data.totalBudget ?? null
     projectForm.value.isFormal = data.isFormal === true
+    initialTotalBudget.value = data.totalBudget ?? null
   } catch (error) {
     ElMessage.error('获取项目详情失败: ' + error.message)
   }
@@ -201,7 +203,7 @@ const submitForm = async () => {
           members: projectForm.value.memberIds ? projectForm.value.memberIds.map((id) => ({ id })) : []
         }
 
-        if (projectForm.value.totalBudget != null) {
+        if (projectForm.value.totalBudget != null && projectForm.value.totalBudget !== initialTotalBudget.value) {
           payload.totalBudget = projectForm.value.totalBudget
         }
 
@@ -243,6 +245,7 @@ const resetForm = () => {
   projectForm.value.type = '0'
   projectForm.value.totalBudget = null
   projectForm.value.isFormal = false
+  initialTotalBudget.value = null
   nextTick(() => {
     projectFormRef.value?.clearValidate()
   })

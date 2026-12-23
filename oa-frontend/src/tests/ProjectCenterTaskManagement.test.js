@@ -38,6 +38,8 @@ describe('P1-D project center and task management restoration', () => {
     expect(taskManagerSource).toContain(':show-search="false"')
     expect(personnelSelectorSource).toContain('if (!props.showSearch)')
     expect(personnelSelectorSource).toContain("searchKeyword.value = query || ''")
+    expect(personnelSelectorSource).toContain('@keydown.esc.capture="handleSearchEscape"')
+    expect(personnelSelectorSource).toContain("searchKeyword.value = ''")
   })
 
   it('does not shift date-only values through UTC formatting', () => {

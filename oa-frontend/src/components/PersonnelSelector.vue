@@ -1,5 +1,5 @@
 <template>
-  <div class="personnel-selector">
+  <div class="personnel-selector" @keydown.esc.capture="handleSearchEscape">
     <!-- 搜索框 -->
     <div v-if="showSearch" class="search-container">
       <el-input
@@ -476,6 +476,12 @@ function filterMethod(query) {
     searchKeyword.value = query || ''
   }
   return true
+}
+
+function handleSearchEscape() {
+  if (!props.showSearch) {
+    searchKeyword.value = ''
+  }
 }
 
 /**

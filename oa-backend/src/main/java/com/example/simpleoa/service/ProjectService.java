@@ -143,10 +143,14 @@ public class ProjectService {
         // 保留关键字段；任务只能通过任务接口变更，避免整实体更新时级联改写在其他项目下的任务
         project.setCreatedAt(existingProject.getCreatedAt());
         project.setCreatedBy(existingProject.getCreatedBy());
-        // 转正与预算扩展字段不通过普通项目编辑覆盖，避免旧表单缺省值清掉服务端状态
+        // 转正生命周期字段不通过普通项目编辑覆盖；总预算允许显式补录/更正，缺省时保留原值
         project.setIsFormal(existingProject.getIsFormal());
         project.setChangeTime(existingProject.getChangeTime());
-        project.setTotalBudget(existingProject.getTotalBudget());
+        if (project.getTotalBudget() == null) {
+            project.setTotalBudget(existingProject.getTotalBudget());
+        } else if (project.getTotalBudget() < 0) {
+            throw new IllegalArgumentException("项目总预算不能为负数");
+        }
         project.setTasks(existingProject.getTasks() != null
                 ? new ArrayList<>(existingProject.getTasks())
                 : new ArrayList<>());

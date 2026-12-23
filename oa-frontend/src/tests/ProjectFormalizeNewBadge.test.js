@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 
 const projectsSource = readFileSync(resolve(__dirname, '../views/Projects.vue'), 'utf8')
-const budgetSource = readFileSync(resolve(__dirname, '../views/BudgetManagement.vue'), 'utf8')
+const projectFormSource = readFileSync(resolve(__dirname, '../views/ProjectForm.vue'), 'utf8')
 
 describe('project formalization and new badge', () => {
   it('exposes formalization only for manageable temporary non-final projects', () => {
@@ -24,11 +24,11 @@ describe('project formalization and new badge', () => {
     expect(projectsSource).not.toContain('changeTime')
   })
 
-  it('offers budget backfill and deep-links budget creation to the formalized project', () => {
-    expect(projectsSource).toContain('预算可后续补录')
-    expect(projectsSource).toContain("query: { projectId: project.id, create: '1' }")
-    expect(budgetSource).toContain('applyProjectQuery')
-    expect(budgetSource).toContain("route.query.create === '1'")
-    expect(budgetSource).toContain('budgetForm.projectId = projectId')
+  it('offers total budget backfill through project editing after formalization', () => {
+    expect(projectsSource).toContain('总预算可后续补录')
+    expect(projectsSource).toContain('router.push(`/projects/edit/${project.id}`)')
+    expect(projectFormSource).toContain('canEditTotalBudget')
+    expect(projectFormSource).toContain('projectForm.value.totalBudget = data.totalBudget ?? null')
+    expect(projectFormSource).toContain('payload.totalBudget = projectForm.value.totalBudget')
   })
 })

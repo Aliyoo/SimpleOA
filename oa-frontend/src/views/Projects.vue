@@ -621,15 +621,15 @@ const handleFormalizeProject = (project) => {
 const offerBudgetBackfill = async (project) => {
   try {
     await ElMessageBox.confirm(
-      `项目 "${project.name}" 已转为正式项目。预算可后续补录，是否现在前往预算管理？`,
+      `项目 "${project.name}" 已转为正式项目。总预算可后续补录，是否现在前往项目编辑页？`,
       '转正成功',
       {
-        confirmButtonText: '去补录预算',
+        confirmButtonText: '去补录总预算',
         cancelButtonText: '稍后',
         type: 'success'
       }
     )
-    await router.push({ path: '/budget-management', query: { projectId: project.id, create: '1' } })
+    await router.push(`/projects/edit/${project.id}`)
   } catch (action) {
     if (action !== 'cancel' && action !== 'close') {
       console.warn('预算补录确认框异常:', action)

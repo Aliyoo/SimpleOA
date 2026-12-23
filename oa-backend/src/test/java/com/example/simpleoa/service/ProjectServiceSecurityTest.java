@@ -119,6 +119,41 @@ class ProjectServiceSecurityTest {
     }
 
     @Test
+    void updateProjectAllowsExplicitTotalBudgetBackfill() {
+        Project existingProject = new Project();
+        existingProject.setId(7L);
+        existingProject.setIsFormal(true);
+        existingProject.setTotalBudget(null);
+
+        Project updateRequest = new Project();
+        updateRequest.setId(7L);
+        updateRequest.setTotalBudget(88000.0);
+
+        when(projectRepository.findById(7L)).thenReturn(Optional.of(existingProject));
+        when(projectRepository.save(any(Project.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        Project saved = projectService.updateProject(updateRequest);
+
+        assertEquals(88000.0, saved.getTotalBudget());
+    }
+
+    @Test
+    void updateProjectRejectsNegativeTotalBudget() {
+        Project existingProject = new Project();
+        existingProject.setId(7L);
+
+        Project updateRequest = new Project();
+        updateRequest.setId(7L);
+        updateRequest.setTotalBudget(-1.0);
+
+        when(projectRepository.findById(7L)).thenReturn(Optional.of(existingProject));
+
+        assertThrows(IllegalArgumentException.class, () -> projectService.updateProject(updateRequest));
+
+        verify(projectRepository, never()).save(any(Project.class));
+    }
+
+    @Test
     void updateStatusRejectsLeavingCompletedTerminalState() {
         Project project = new Project();
         project.setId(7L);

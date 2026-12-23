@@ -13,6 +13,8 @@ describe('project formalization and new badge', () => {
     expect(projectsSource).toContain('/api/projects/${project.id}/formalize')
     expect(projectsSource).toContain('priority: project.priority ?? null')
     expect(projectsSource).toContain('type: project.type ?? null')
+    expect(projectsSource).toContain("startDate: [{ required: true, message: '请选择开始日期', trigger: 'change' }]")
+    expect(projectsSource).toContain("endDate: [{ required: true, message: '请选择结束日期', trigger: 'change' }]")
   })
 
   it('marks projects created in the current natural month with the new badge', () => {

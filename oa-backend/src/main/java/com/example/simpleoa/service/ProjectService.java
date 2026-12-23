@@ -240,7 +240,10 @@ public class ProjectService {
         ProjectFormalizeRequestDTO changes = request != null ? request : new ProjectFormalizeRequestDTO();
         Date effectiveStartDate = changes.getStartDate() != null ? changes.getStartDate() : project.getStartDate();
         Date effectiveEndDate = changes.getEndDate() != null ? changes.getEndDate() : project.getEndDate();
-        if (effectiveStartDate != null && effectiveEndDate != null && effectiveStartDate.after(effectiveEndDate)) {
+        if (effectiveStartDate == null || effectiveEndDate == null) {
+            throw new IllegalArgumentException("项目开始日期和结束日期不能为空");
+        }
+        if (effectiveStartDate.after(effectiveEndDate)) {
             throw new IllegalArgumentException("项目开始日期不能晚于结束日期");
         }
 

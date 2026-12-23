@@ -194,6 +194,7 @@
                   v-model="formalizeForm.startDate"
                   type="date"
                   value-format="YYYY-MM-DD"
+                  :clearable="false"
                   placeholder="选择开始日期"
                   style="width: 100%"
                 />
@@ -205,6 +206,7 @@
                   v-model="formalizeForm.endDate"
                   type="date"
                   value-format="YYYY-MM-DD"
+                  :clearable="false"
                   placeholder="选择结束日期"
                   style="width: 100%"
                 />
@@ -405,7 +407,9 @@ const formalizeForm = ref({
   managerId: null
 })
 const formalizeRules = {
-  name: [{ required: true, message: '请输入项目名称', trigger: 'blur' }]
+  name: [{ required: true, message: '请输入项目名称', trigger: 'blur' }],
+  startDate: [{ required: true, message: '请选择开始日期', trigger: 'change' }],
+  endDate: [{ required: true, message: '请选择结束日期', trigger: 'change' }]
 }
 const columns = [
   { prop: 'name', label: '项目名称', minWidth: 280, slot: 'name' },

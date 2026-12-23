@@ -140,12 +140,27 @@ class ProjectServiceFormalizeTest {
         verify(projectRepository, never()).save(any(Project.class));
     }
 
+    @Test
+    void formalizeRejectsLegacyProjectWithoutEffectiveDates() {
+        Project project = temporaryProject();
+        project.setStartDate(null);
+        project.setEndDate(null);
+        when(projectRepository.findById(7L)).thenReturn(Optional.of(project));
+
+        assertThrows(IllegalArgumentException.class,
+                () -> projectService.formalizeProject(7L, new ProjectFormalizeRequestDTO()));
+
+        verify(projectRepository, never()).save(any(Project.class));
+    }
+
     private Project temporaryProject() {
         Project project = new Project();
         project.setId(7L);
         project.setName("临时项目");
         project.setStatus(ProjectStatus.IN_PROGRESS);
         project.setIsFormal(false);
+        project.setStartDate(new Date(1735689600000L));
+        project.setEndDate(new Date(1767225600000L));
         return project;
     }
 }

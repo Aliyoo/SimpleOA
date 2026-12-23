@@ -117,8 +117,8 @@ const formTitle = computed(() => {
   return route.params.id ? '编辑项目' : '创建项目'
 })
 
-// 已结项项目不允许再调整人员
-const isClosedProject = computed(() => projectForm.value.status === 'CLOSED')
+// 终态项目不允许再调整人员
+const isClosedProject = computed(() => ['CLOSED', 'COMPLETED'].includes(projectForm.value.status))
 
 const rules = {
   name: [{ required: true, message: '请输入项目名称', trigger: 'blur' }],

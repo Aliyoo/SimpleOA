@@ -82,7 +82,7 @@
     <div v-if="showSelectedInfo && selectedUsers.length > 0" class="selected-info">
       <div class="selected-header">
         <span>已选择 {{ selectedUsers.length }} 人</span>
-        <el-button v-if="multiple" type="text" size="small" @click="clearSelection">
+        <el-button v-if="multiple && !disabled" type="text" size="small" @click="clearSelection">
           清空
         </el-button>
       </div>
@@ -91,7 +91,7 @@
           v-for="user in selectedUsers"
           :key="user.id"
           :type="getStatusTagType(user.personnelStatus)"
-          closable
+          :closable="!disabled"
           @close="removeUser(user.id)"
           class="selected-user-tag"
         >
@@ -480,6 +480,9 @@ function filterMethod(query) {
  * 移除用户
  */
 function removeUser(userId) {
+  if (props.disabled) {
+    return
+  }
   if (props.multiple) {
     const newValue = selectedValue.value.filter(id => id !== userId)
     selectedValue.value = newValue

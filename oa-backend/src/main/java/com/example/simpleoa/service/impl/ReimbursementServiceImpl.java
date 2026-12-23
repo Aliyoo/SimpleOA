@@ -19,6 +19,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -79,6 +80,7 @@ public class ReimbursementServiceImpl implements ReimbursementService {
     @Transactional
     public ReimbursementRequest createReimbursement(ReimbursementRequestDTO dto, Long applicantId) {
         User applicant = userRepository.findById(applicantId).orElseThrow(() -> new RuntimeException("User not found for ID: " + applicantId));
+        boolean historicalCorrection = validateHistoricalCorrection(dto, applicant);
 
         ReimbursementRequest request = new ReimbursementRequest();
         request.setApplicant(applicant);
@@ -88,14 +90,14 @@ public class ReimbursementServiceImpl implements ReimbursementService {
         applyTripInfo(request, dto);
 
         // Handle Project association
+        Project project = null;
         if (dto.getProjectId() != null) {
-            Project project = projectRepository.findById(dto.getProjectId())
+            project = projectRepository.findById(dto.getProjectId())
                     .orElseThrow(() -> new RuntimeException("Project not found for ID: " + dto.getProjectId()));
-            if (project.getStatus() == ProjectStatus.CLOSED) {
-                throw new RuntimeException("项目已结项，不能提交报销");
-            }
             request.setProject(project);
         }
+        validateProjectAllowsReimbursement(isTerminalProject(project), historicalCorrection);
+        applyHistoricalCorrection(request, dto, historicalCorrection);
 
         if (dto.getItems() != null) {
             List<ReimbursementItem> items = convertDtoItemsToEntities(dto.getItems(), request);
@@ -110,13 +112,12 @@ public class ReimbursementServiceImpl implements ReimbursementService {
 
     @Override
     @Transactional
-    public ReimbursementRequest updateReimbursement(Long id, ReimbursementRequestDTO dto) {
+    public ReimbursementRequest updateReimbursement(Long id, ReimbursementRequestDTO dto, Long currentUserId) {
         ReimbursementRequest request = getReimbursementById(id);
-        
-        // 注意: DTO中没有applicantId字段,需要通过当前登录用户验证
-        // 这里暂时跳过申请人验证,应在Controller层进行验证
-        // 未来优化: 在DTO中添加currentUserId字段,或在Service方法参数中传入
-        
+        User currentUser = userRepository.findById(currentUserId)
+                .orElseThrow(() -> new RuntimeException("User not found for ID: " + currentUserId));
+        boolean historicalCorrection = validateHistoricalCorrection(dto, currentUser);
+
         // 状态检查: 只允许编辑草稿或被驳回待修改的报销单
         if (request.getStatus() != ReimbursementStatus.DRAFT && 
             request.getStatus() != ReimbursementStatus.RETURNED) {
@@ -128,17 +129,21 @@ public class ReimbursementServiceImpl implements ReimbursementService {
         request.setAttachments(dto.getAttachments());
         applyTripInfo(request, dto);
 
-        // Handle Project association update
+        // Handle Project association update. 已关联终态项目的报销单本身也属于受控对象。
+        Project newProject = null;
         if (dto.getProjectId() != null) {
-            Project project = projectRepository.findById(dto.getProjectId())
+            newProject = projectRepository.findById(dto.getProjectId())
                     .orElseThrow(() -> new RuntimeException("Project not found for ID: " + dto.getProjectId()));
-            if (project.getStatus() == ProjectStatus.CLOSED) {
-                throw new RuntimeException("项目已结项，不能提交报销");
-            }
-            request.setProject(project);
+        }
+        boolean involvesTerminalProject = isTerminalProject(request.getProject()) || isTerminalProject(newProject);
+        validateProjectAllowsReimbursement(involvesTerminalProject, historicalCorrection);
+
+        if (newProject != null) {
+            request.setProject(newProject);
         } else {
             request.setProject(null); // Allow unsetting the project
         }
+        applyHistoricalCorrection(request, dto, historicalCorrection);
 
         if (dto.getItems() != null) {
             // Manage items carefully to avoid issues with detached entities if items are complex
@@ -200,6 +205,10 @@ public class ReimbursementServiceImpl implements ReimbursementService {
         if (request.getStatus() != ReimbursementStatus.DRAFT && 
             request.getStatus() != ReimbursementStatus.RETURNED) {
             throw new IllegalStateException("只有草稿或被驳回待修改的报销申请可以提交审批,当前状态: " + request.getStatus());
+        }
+
+        if (isTerminalProject(request.getProject()) && !Boolean.TRUE.equals(request.getHistoricalCorrection())) {
+            throw new RuntimeException("项目已关闭或结项，未登记历史补录的报销不能提交审批");
         }
         
         // 验证预算可用性
@@ -668,6 +677,50 @@ public class ReimbursementServiceImpl implements ReimbursementService {
         }
 
         return items;
+    }
+
+    private boolean validateHistoricalCorrection(ReimbursementRequestDTO dto, User currentUser) {
+        boolean correctionRequested = Boolean.TRUE.equals(dto.getHistoricalCorrection());
+        String reason = dto.getCorrectionReason() == null ? "" : dto.getCorrectionReason().trim();
+        boolean hasReason = !reason.isEmpty();
+
+        if (!correctionRequested && !hasReason) {
+            return false;
+        }
+        if (!com.example.simpleoa.service.UserRoleUtils.isAdmin(currentUser)) {
+            throw new AccessDeniedException("只有管理员可以执行历史补录");
+        }
+        if (!correctionRequested || !hasReason) {
+            throw new IllegalArgumentException("历史补录必须显式确认并填写补录原因");
+        }
+        if (reason.length() > 500) {
+            throw new IllegalArgumentException("历史补录原因不能超过500字");
+        }
+        dto.setCorrectionReason(reason);
+        return true;
+    }
+
+    private boolean isTerminalProject(Project project) {
+        return project != null && project.getStatus() != null && project.getStatus().isClosedOrCompleted();
+    }
+
+    private void validateProjectAllowsReimbursement(boolean involvesTerminalProject, boolean historicalCorrection) {
+        if (historicalCorrection && !involvesTerminalProject) {
+            throw new IllegalArgumentException("只有已关闭或结项的项目允许历史补录");
+        }
+        if (involvesTerminalProject && !historicalCorrection) {
+            throw new RuntimeException("项目已关闭或结项，不能创建或修改关联报销");
+        }
+    }
+
+    private void applyHistoricalCorrection(ReimbursementRequest request, ReimbursementRequestDTO dto,
+                                           boolean historicalCorrection) {
+        if (historicalCorrection) {
+            request.setHistoricalCorrection(true);
+            request.setCorrectionReason(dto.getCorrectionReason());
+        } else if (request.getHistoricalCorrection() == null) {
+            request.setHistoricalCorrection(false);
+        }
     }
 
     private void refreshGeneratedAttachment(ReimbursementRequest request) {

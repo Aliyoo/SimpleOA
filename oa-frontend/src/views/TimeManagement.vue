@@ -12,10 +12,10 @@
               <el-form :model="timeReportForm" label-width="100px" class="report-form">
                 <el-form-item label="项目名称" prop="project">
                   <el-select v-model="timeReportForm.project.id" placeholder="请选择项目">
-                    <el-option v-for="project in projectList" :key="project.id" :label="project.name"
+                    <el-option v-for="project in worktimeEntryProjects" :key="project.id" :label="project.name"
                       :value="project.id" />
                   </el-select>
-                  <div v-if="projectList.length === 0" class="form-item-hint">
+                  <div v-if="worktimeEntryProjects.length === 0" class="form-item-hint">
                     <el-alert title="您没有参与任何项目，请联系管理员添加您到项目中" type="info" :closable="false" show-icon />
                   </div>
                 </el-form-item>
@@ -443,7 +443,7 @@
 
 <script setup>
 import { APP_CONFIG } from '../utils/config.js'
-import { ref, reactive, onMounted, watch } from 'vue'
+import { ref, reactive, computed, onMounted, watch } from 'vue'
 import api from '../utils/axios.js'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import * as echarts from 'echarts'
@@ -543,6 +543,9 @@ const timeReportForm = reactive({
 })
 
 const projectList = ref([])
+const worktimeEntryProjects = computed(() =>
+  projectList.value.filter((project) => !['CLOSED', 'COMPLETED'].includes(project.status))
+)
 const approvalList = ref([])
 const statisticsData = ref([])
 const selectedProjectId = ref('') // 默认为空字符串，表示所有项目
@@ -581,6 +584,7 @@ const {
 } = useMobileDisclosure()
 const workdayCache = ref(new Map()) // 工作日缓存
 const originalWorkTimeData = ref(new Map()) // 存储原始工时数据，用于对比变更
+const terminalProjectDailyHours = ref({}) // 终态项目已提交工时按日期汇总，仅用于每日上限校验
 
 // 工时列表相关数据
 const approvalLoading = ref(false)
@@ -639,9 +643,9 @@ const fetchProjects = async (forceRefresh = false) => {
   projectLoadingState.value.hasError = false
 
   try {
-    // 获取当前用户参与的项目列表（已结项项目不可填报，直接过滤掉）
+    // 获取当前用户参与的项目列表；填报入口会通过 worktimeEntryProjects 过滤终态项目
     const response = await api.get(`/api/projects/user/${currentUser.value.id}`)
-    projectList.value = (response.data || []).filter((project) => project.status !== 'CLOSED')
+    projectList.value = response.data || []
     console.log('获取到用户参与的项目列表:', projectList.value)
 
     // 更新加载状态
@@ -1310,7 +1314,7 @@ const generateBatchTable = async () => {
     })
 
     // 检查项目列表
-    if (!projectList.value || projectList.value.length === 0) {
+    if (!worktimeEntryProjects.value || worktimeEntryProjects.value.length === 0) {
       console.warn('项目列表为空，尝试获取项目数据')
 
       // 检查是否已经达到最大重试次数
@@ -1332,7 +1336,7 @@ const generateBatchTable = async () => {
       try {
         await fetchProjects(true) // 强制刷新项目列表
 
-        if (projectList.value && projectList.value.length > 0) {
+        if (worktimeEntryProjects.value && worktimeEntryProjects.value.length > 0) {
           console.log('成功获取项目列表，继续生成表格')
           buildBatchProjects(dates)
           batchState.value.isEmpty = false
@@ -1450,22 +1454,48 @@ const loadSubmittedWorkTime = async () => {
     console.log('获取到工时记录:', workTimeRecords.length, '条')
 
     // 将已提交的工时数据填充到批量表格中
+    terminalProjectDailyHours.value = {}
+    const terminalProjectIds = new Set(
+      projectList.value
+        .filter((project) => ['CLOSED', 'COMPLETED'].includes(project.status))
+        .map((project) => project.id)
+    )
     if (workTimeRecords.length > 0) {
       // 创建一个映射，用于存储已提交的工时记录
       const submittedHoursMap = {}
+      const terminalHoursByProject = {}
 
-      // 处理已提交的工时记录
+      // 处理已提交的工时记录；终态项目不进入可编辑表格，但仍计入每日总工时
       workTimeRecords.forEach((record) => {
         const projectId = record.project?.id
         const date = record.date
         const hours = record.hours
 
         if (projectId && date && hours !== undefined) {
+          const isTerminalProject = terminalProjectIds.has(projectId)
+            || ['CLOSED', 'COMPLETED'].includes(record.project?.status)
+          if (isTerminalProject) {
+            if (!terminalHoursByProject[projectId]) {
+              terminalHoursByProject[projectId] = {}
+            }
+            terminalHoursByProject[projectId][date] = Math.max(
+              terminalHoursByProject[projectId][date] || 0,
+              hours
+            )
+            return
+          }
           if (!submittedHoursMap[projectId]) {
             submittedHoursMap[projectId] = {}
           }
           submittedHoursMap[projectId][date] = hours
         }
+      })
+
+      // 与后端统计口径一致：同员工、同项目、同日期重复记录取最大值，再跨项目汇总
+      Object.values(terminalHoursByProject).forEach((projectHours) => {
+        Object.entries(projectHours).forEach(([date, hours]) => {
+          terminalProjectDailyHours.value[date] = (terminalProjectDailyHours.value[date] || 0) + hours
+        })
       })
 
       // 清空原始数据映射
@@ -1516,12 +1546,12 @@ const loadSubmittedWorkTime = async () => {
 
 // 辅助函数：构建批量项目数据
 const buildBatchProjects = (dates) => {
-  console.log('构建批量项目数据，项目数量:', projectList.value.length)
+  console.log('构建批量项目数据，项目数量:', worktimeEntryProjects.value.length)
 
   // 清空原始数据映射
   originalWorkTimeData.value.clear()
 
-  batchProjects.value = projectList.value.map((project) => {
+  batchProjects.value = worktimeEntryProjects.value.map((project) => {
     const hours = {}
     const projectOriginalData = {}
 
@@ -1596,8 +1626,8 @@ const validateHours = (value) => {
 const validateUserDailyHours = (date, newHours, projectId) => {
   console.log('验证用户每天总工时:', { date, newHours, projectId })
 
-  // 计算用户在指定日期的总工时
-  let totalHours = 0
+  // 计算用户在指定日期的总工时；终态项目历史工时不可编辑但仍占用当天额度
+  let totalHours = terminalProjectDailyHours.value[date] || 0
   batchProjects.value.forEach((project) => {
     if (project.id === projectId) {
       // 当前项目使用新的工时值
@@ -1832,7 +1862,8 @@ const submitBatchTimeRecords = async () => {
   const confirmMessage = `检测到 ${changedCount} 条工时变更：${changeInfo.join('，')}。确认提交吗？`
 
   try {
-    // 检查是否有任何日期超过8小时
+    // 只校验本次发生变更的日期；未修改日期的历史遗留超限不应阻断其他日期提交
+    const affectedDates = new Set(records.map((record) => record.date))
     const dailyTotals = {}
     records.forEach((record) => {
       if (!dailyTotals[record.date]) {
@@ -1844,6 +1875,7 @@ const submitBatchTimeRecords = async () => {
     // 检查现有数据中的其他项目工时
     batchProjects.value.forEach((project) => {
       Object.entries(project.hours).forEach(([date, hours]) => {
+        if (!affectedDates.has(date)) return
         if (!records.find((r) => r.date === date && r.project.id === project.id)) {
           // 如果这个日期和项目不在要提交的记录中，说明没有变更，需要计算现有工时
           if (!dailyTotals[date]) {
@@ -1852,6 +1884,11 @@ const submitBatchTimeRecords = async () => {
           dailyTotals[date] += hours || 0
         }
       })
+    })
+
+    Object.entries(terminalProjectDailyHours.value).forEach(([date, hours]) => {
+      if (!affectedDates.has(date)) return
+      dailyTotals[date] = (dailyTotals[date] || 0) + hours
     })
 
     // 检查是否有超过8小时的日期
@@ -1949,8 +1986,8 @@ const quickFillRow = (project) => {
   batchDates.value.forEach((date) => {
     // 检查是否是工作日
     if (isWorkdayForDate(date)) {
-      // 计算当前日期其他项目的工时总和
-      let otherProjectsHours = 0
+      // 计算当前日期其他项目的工时总和，包含不可编辑的终态项目历史工时
+      let otherProjectsHours = terminalProjectDailyHours.value[date] || 0
       batchProjects.value.forEach((otherProject) => {
         if (otherProject.id !== project.id) {
           otherProjectsHours += otherProject.hours[date] || 0
@@ -2006,7 +2043,7 @@ const retryFetchProjects = async () => {
   await fetchProjects(true)
 
   // 如果获取成功，重新生成批量表格
-  if (projectList.value && projectList.value.length > 0) {
+  if (worktimeEntryProjects.value && worktimeEntryProjects.value.length > 0) {
     await generateBatchTable()
   }
 }
@@ -2103,7 +2140,7 @@ onMounted(async () => {
 })
 
 watch(activeTab, async (newTab) => {
-  if (newTab === 'batch' && projectList.value.length > 0) {
+  if (newTab === 'batch' && worktimeEntryProjects.value.length > 0) {
     await initBatchDateRange()
   } else if (newTab === 'approval') {
     fetchApprovalList()

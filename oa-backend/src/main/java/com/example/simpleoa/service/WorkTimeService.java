@@ -14,6 +14,7 @@ import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDate;
@@ -42,13 +43,19 @@ public class WorkTimeService {
     private ProjectService projectService;
 
     public WorkTimeRecord submitWorkTime(WorkTimeRecord workTimeRecord) {
-        // 已结项项目禁止填报工时
-        if (workTimeRecord.getProject() != null && workTimeRecord.getProject().getId() != null) {
-            Project project = projectService.getProjectById(workTimeRecord.getProject().getId());
-            if (project != null && project.getStatus() == ProjectStatus.CLOSED) {
-                throw new RuntimeException("项目已结项，不能填报工时");
-            }
+        return submitWorkTime(workTimeRecord, null);
+    }
+
+    public WorkTimeRecord submitWorkTime(WorkTimeRecord workTimeRecord, User currentUser) {
+        if (workTimeRecord.getId() != null) {
+            throw new IllegalArgumentException("工时创建请求不能携带既有记录ID");
         }
+        validateRequiredWorkTimeFields(workTimeRecord);
+        Project project = null;
+        if (workTimeRecord.getProject() != null && workTimeRecord.getProject().getId() != null) {
+            project = projectService.getProjectById(workTimeRecord.getProject().getId());
+        }
+        validateTerminalProjectWorkTime(project, workTimeRecord, currentUser);
 
         // 保存工时记录
         WorkTimeRecord savedRecord = workTimeRecordRepository.save(workTimeRecord);
@@ -56,10 +63,10 @@ public class WorkTimeService {
         try {
             // 获取项目经理作为审批人
             if (savedRecord.getProject() != null && savedRecord.getProject().getId() != null) {
-                Project project = projectService.getProjectById(savedRecord.getProject().getId());
-                if (project != null && project.getManager() != null) {
+                Project approvalProject = projectService.getProjectById(savedRecord.getProject().getId());
+                if (approvalProject != null && approvalProject.getManager() != null) {
                     // 创建审批流程
-                    approvalFlowService.createApprovalFlow(savedRecord, project.getManager());
+                    approvalFlowService.createApprovalFlow(savedRecord, approvalProject.getManager());
                 }
             }
         } catch (Exception e) {
@@ -71,16 +78,24 @@ public class WorkTimeService {
     }
 
     public List<WorkTimeRecord> submitBatchWorkTime(List<WorkTimeRecord> workTimeRecords) {
-        // 已结项项目禁止填报工时
+        return submitBatchWorkTime(workTimeRecords, null);
+    }
+
+    public List<WorkTimeRecord> submitBatchWorkTime(List<WorkTimeRecord> workTimeRecords, User currentUser) {
+        for (WorkTimeRecord record : workTimeRecords) {
+            validateRequiredWorkTimeFields(record);
+        }
         Set<Long> distinctProjectIds = workTimeRecords.stream()
                 .filter(r -> r.getProject() != null && r.getProject().getId() != null)
                 .map(r -> r.getProject().getId())
                 .collect(Collectors.toSet());
+        Map<Long, Project> terminalValidationProjects = new HashMap<>();
         for (Long projectId : distinctProjectIds) {
-            Project project = projectService.getProjectById(projectId);
-            if (project != null && project.getStatus() == ProjectStatus.CLOSED) {
-                throw new RuntimeException("项目「" + project.getName() + "」已结项，不能填报工时");
-            }
+            terminalValidationProjects.put(projectId, projectService.getProjectById(projectId));
+        }
+        for (WorkTimeRecord record : workTimeRecords) {
+            Project project = record.getProject() == null ? null : terminalValidationProjects.get(record.getProject().getId());
+            validateTerminalProjectWorkTime(project, record, currentUser);
         }
 
         List<WorkTimeRecord> savedRecords = new ArrayList<>();
@@ -142,6 +157,10 @@ public class WorkTimeService {
                 if (record.getStatus() != null && !record.getStatus().isEmpty()) {
                     existingRecord.setStatus(record.getStatus());
                 }
+                if (Boolean.TRUE.equals(record.getHistoricalCorrection())) {
+                    existingRecord.setHistoricalCorrection(true);
+                    existingRecord.setCorrectionReason(record.getCorrectionReason());
+                }
                 recordsToUpdate.add(existingRecord);
                 System.out.println("标记更新已存在的工时记录: 用户ID=" + record.getUser().getId() +
                                   ", 项目ID=" + record.getProject().getId() +
@@ -201,6 +220,53 @@ public class WorkTimeService {
         }
 
         return savedRecords;
+    }
+
+    private void validateRequiredWorkTimeFields(WorkTimeRecord record) {
+        if (record.getUser() == null || record.getUser().getId() == null) {
+            throw new IllegalArgumentException("工时记录必须关联用户");
+        }
+        if (record.getProject() == null || record.getProject().getId() == null) {
+            throw new IllegalArgumentException("工时记录必须关联项目");
+        }
+        if (record.getDate() == null) {
+            throw new IllegalArgumentException("工时日期不能为空");
+        }
+        if (record.getHours() == null) {
+            throw new IllegalArgumentException("工时小时数不能为空");
+        }
+    }
+
+    private void validateTerminalProjectWorkTime(Project project, WorkTimeRecord record, User currentUser) {
+        boolean terminalProject = project != null && project.getStatus() != null
+                && project.getStatus().isClosedOrCompleted();
+        boolean correctionRequested = Boolean.TRUE.equals(record.getHistoricalCorrection());
+        String reason = record.getCorrectionReason() == null ? "" : record.getCorrectionReason().trim();
+        boolean hasReason = !reason.isEmpty();
+
+        if (correctionRequested || hasReason) {
+            if (!UserRoleUtils.isAdmin(currentUser)) {
+                throw new AccessDeniedException("只有管理员可以执行历史补录");
+            }
+            if (!correctionRequested || !hasReason) {
+                throw new IllegalArgumentException("历史补录必须显式确认并填写补录原因");
+            }
+            if (reason.length() > 500) {
+                throw new IllegalArgumentException("历史补录原因不能超过500字");
+            }
+            if (!terminalProject) {
+                throw new IllegalArgumentException("只有已关闭或结项的项目允许历史补录");
+            }
+            record.setHistoricalCorrection(true);
+            record.setCorrectionReason(reason);
+        } else {
+            record.setHistoricalCorrection(false);
+            record.setCorrectionReason(null);
+        }
+
+        if (terminalProject && !Boolean.TRUE.equals(record.getHistoricalCorrection())) {
+            throw new RuntimeException("项目「" + project.getName() + "」已关闭或结项，不能填报工时");
+        }
     }
 
     public List<WorkTimeRecord> getWorkTimeRecordsByUser(User user) {

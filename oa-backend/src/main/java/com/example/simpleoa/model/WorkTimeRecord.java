@@ -28,4 +28,10 @@ public class WorkTimeRecord {
     private String description;
     private boolean approved;
     private String status; // 添加status字段，用于审批流程
+
+    @Column(name = "historical_correction", nullable = false)
+    private Boolean historicalCorrection = false;
+
+    @Column(name = "correction_reason", length = 500)
+    private String correctionReason;
 }

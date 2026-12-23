@@ -8,6 +8,7 @@ import com.example.simpleoa.service.WorkTimeService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
 import java.time.LocalDate;
@@ -30,13 +31,15 @@ public class WorkTimeController {
     }
 
     @PostMapping
-    public WorkTimeRecord submitWorkTime(@RequestBody WorkTimeRecord workTimeRecord) {
-        return workTimeService.submitWorkTime(workTimeRecord);
+    public WorkTimeRecord submitWorkTime(@RequestBody WorkTimeRecord workTimeRecord,
+                                         @AuthenticationPrincipal User currentUser) {
+        return workTimeService.submitWorkTime(workTimeRecord, currentUser);
     }
 
     @PostMapping("/batch")
-    public List<WorkTimeRecord> submitBatchWorkTime(@RequestBody List<WorkTimeRecord> workTimeRecords) {
-        return workTimeService.submitBatchWorkTime(workTimeRecords);
+    public List<WorkTimeRecord> submitBatchWorkTime(@RequestBody List<WorkTimeRecord> workTimeRecords,
+                                                    @AuthenticationPrincipal User currentUser) {
+        return workTimeService.submitBatchWorkTime(workTimeRecords, currentUser);
     }
 
     @GetMapping("/user/{userId}")

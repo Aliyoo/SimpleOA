@@ -55,6 +55,12 @@ public class ReimbursementRequest {
 
     private String comment; // 审批意见
 
+    @Column(name = "historical_correction", nullable = false)
+    private Boolean historicalCorrection = false;
+
+    @Column(name = "correction_reason", length = 500)
+    private String correctionReason;
+
     @ElementCollection
     @CollectionTable(name = "reimbursement_attachments", joinColumns = @JoinColumn(name = "request_id"))
     @AttributeOverrides({

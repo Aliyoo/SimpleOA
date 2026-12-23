@@ -11,7 +11,7 @@ import java.util.Map;
 
 public interface ReimbursementService {
     ReimbursementRequest createReimbursement(ReimbursementRequestDTO dto, Long applicantId);
-    ReimbursementRequest updateReimbursement(Long id, ReimbursementRequestDTO dto);
+    ReimbursementRequest updateReimbursement(Long id, ReimbursementRequestDTO dto, Long currentUserId);
     void deleteReimbursement(Long id);
     ReimbursementRequest getReimbursementById(Long id);
     Page<ReimbursementSummaryDTO> getReimbursements(Long userId, int page, int size, ReimbursementStatus status, String startDate, String endDate, String keyword);

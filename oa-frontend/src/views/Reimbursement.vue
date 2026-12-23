@@ -1071,9 +1071,9 @@ const fetchProjects = async () => {
   try {
     const response = await api.get(`/api/projects/user/${currentUser.value.id}`)
     // API 返回格式: { code: 200, message: "操作成功", data: [...] }
-    // 已结项项目不可报销，直接过滤掉
+    // 终态项目不可报销，直接过滤掉
     projectList.value = (response.data.data || response.data || []).filter(
-      (project) => project.status !== 'CLOSED'
+      (project) => !['CLOSED', 'COMPLETED'].includes(project.status)
     )
   } catch (error) {
     console.error('获取项目列表失败:', error)
@@ -1411,7 +1411,7 @@ onBeforeUnmount(() => {
 // 保存草稿
 const saveDraftReimbursement = async () => {
   // 表单验证
-  if (!reimbursementFormRef.value) return
+  if (!reimbursementFormRef.value) return false
 
   try {
     await reimbursementFormRef.value.validate()
@@ -1419,7 +1419,7 @@ const saveDraftReimbursement = async () => {
     // 检查是否有费用明细
     if (!reimbursementForm.items.length) {
       ElMessage.error('请至少添加一项费用明细')
-      return
+      return false
     }
 
     // 准备提交数据
@@ -1447,13 +1447,14 @@ const saveDraftReimbursement = async () => {
 
     // 刷新列表
     fetchReimbursementList()
+    return true
   } catch (error) {
-    // 静默失败
-    if (error.name === 'ValidationError') {
-      ElMessage.error('请正确填写表单信息')
+    if (error.response) {
+      ElMessage.error('保存草稿失败: ' + (error.response.data?.message || error.message))
     } else {
       ElMessage.error('请正确填写表单信息')
     }
+    return false
   }
 }
 
@@ -1472,8 +1473,8 @@ const submitReimbursement = async () => {
     }
 
     // 首先保存当前修改为草稿（确保数据库数据是最新的）
-    await saveDraftReimbursement()
-    if (!reimbursementForm.id) {
+    const draftSaved = await saveDraftReimbursement()
+    if (!draftSaved || !reimbursementForm.id) {
       return // 保存失败
     }
 

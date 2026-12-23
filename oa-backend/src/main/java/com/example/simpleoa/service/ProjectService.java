@@ -172,10 +172,12 @@ public class ProjectService {
             project.setMembers(new HashSet<>());
         }
 
-        // 已结项项目不允许调整成员
-        if (existingProject.getStatus() == ProjectStatus.CLOSED
-                && !oldMemberIds.equals(newMemberIds)) {
-            throw new RuntimeException("项目已结项，不能调整项目人员");
+        // 中途关闭或正常结项后，项目成员保持历史快照，不再调整
+        boolean terminalMemberSnapshotApplies = (existingProject.getStatus() != null
+                && existingProject.getStatus().isClosedOrCompleted())
+                || (project.getStatus() != null && project.getStatus().isClosedOrCompleted());
+        if (terminalMemberSnapshotApplies && !oldMemberIds.equals(newMemberIds)) {
+            throw new RuntimeException("项目已关闭或结项，不能调整项目人员");
         }
 
         logger.info("Updating project {} with status transition: {} -> {}",
@@ -327,8 +329,8 @@ public class ProjectService {
         
         Project project = projectRepository.findById(projectId)
                 .orElseThrow(() -> new RuntimeException("Project not found"));
-        if (project.getStatus() == ProjectStatus.CLOSED) {
-            throw new RuntimeException("项目已结项，不能添加成员");
+        if (project.getStatus() != null && project.getStatus().isClosedOrCompleted()) {
+            throw new RuntimeException("项目已关闭或结项，不能添加成员");
         }
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new RuntimeException("User not found"));
@@ -392,8 +394,8 @@ public class ProjectService {
         
         Project project = projectRepository.findById(projectId)
                 .orElseThrow(() -> new RuntimeException("Project not found"));
-        if (project.getStatus() == ProjectStatus.CLOSED) {
-            throw new RuntimeException("项目已结项，不能移除成员");
+        if (project.getStatus() != null && project.getStatus().isClosedOrCompleted()) {
+            throw new RuntimeException("项目已关闭或结项，不能移除成员");
         }
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new RuntimeException("User not found"));

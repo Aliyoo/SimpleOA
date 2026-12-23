@@ -4,6 +4,7 @@ import com.example.simpleoa.model.Project;
 import com.example.simpleoa.model.Task;
 import com.example.simpleoa.repository.ProjectRepository;
 import com.example.simpleoa.repository.TaskRepository;
+import com.example.simpleoa.repository.UserRepository;
 import com.example.simpleoa.service.TaskService;
 import jakarta.persistence.EntityNotFoundException;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -16,16 +17,21 @@ import java.util.List;
 public class TaskServiceImpl implements TaskService {
     private final TaskRepository taskRepository;
     private final ProjectRepository projectRepository;
+    private final UserRepository userRepository;
 
     @Autowired
-    public TaskServiceImpl(TaskRepository taskRepository, ProjectRepository projectRepository) {
+    public TaskServiceImpl(TaskRepository taskRepository,
+                           ProjectRepository projectRepository,
+                           UserRepository userRepository) {
         this.taskRepository = taskRepository;
         this.projectRepository = projectRepository;
+        this.userRepository = userRepository;
     }
 
     @Override
     @Transactional
     public Task createTask(Task task) {
+        validateTask(task);
         if (task.getId() != null) {
             throw new IllegalArgumentException("创建任务时不能指定任务ID");
         }
@@ -34,17 +40,26 @@ public class TaskServiceImpl implements TaskService {
                     .orElseThrow(() -> new EntityNotFoundException("Project not found"));
             task.setProject(project);
         }
+        resolveAssignee(task);
         return taskRepository.save(task);
     }
 
     @Override
     @Transactional
     public Task updateTask(Task task) {
+        if (task == null) {
+            throw new IllegalArgumentException("任务不能为空");
+        }
         if (task.getId() == null) {
             throw new IllegalArgumentException("Task id is required for update");
         }
         Task existing = taskRepository.findById(task.getId())
                 .orElseThrow(() -> new EntityNotFoundException("Task not found"));
+        if (task.getProject() == null || task.getProject().getId() == null) {
+            task.setProject(existing.getProject());
+        }
+        validateTask(task);
+        resolveAssignee(task);
         // 只更新部分字段
         existing.setName(task.getName());
         existing.setDescription(task.getDescription());
@@ -70,6 +85,41 @@ public class TaskServiceImpl implements TaskService {
             throw new EntityNotFoundException("Task not found");
         }
         taskRepository.deleteById(id);
+    }
+
+    private void validateTask(Task task) {
+        if (task == null) {
+            throw new IllegalArgumentException("任务不能为空");
+        }
+        if (task.getName() == null || task.getName().trim().isEmpty()) {
+            throw new IllegalArgumentException("任务名称不能为空");
+        }
+        task.setName(task.getName().trim());
+        if (task.getName().codePointCount(0, task.getName().length()) > 255) {
+            throw new IllegalArgumentException("任务名称不能超过255个字符");
+        }
+        if (task.getProject() == null || task.getProject().getId() == null) {
+            throw new IllegalArgumentException("任务必须关联项目");
+        }
+        if (task.getDescription() != null
+                && task.getDescription().codePointCount(0, task.getDescription().length()) > 255) {
+            throw new IllegalArgumentException("任务描述不能超过255个字符");
+        }
+        if (task.getStartDate() != null && task.getDueDate() != null
+                && task.getDueDate().isBefore(task.getStartDate())) {
+            throw new IllegalArgumentException("任务截止日期不能早于开始日期");
+        }
+    }
+
+    private void resolveAssignee(Task task) {
+        if (task.getAssignee() == null || task.getAssignee().getId() == null) {
+            task.setAssignee(null);
+            return;
+        }
+        userRepository.findById(task.getAssignee().getId())
+                .ifPresentOrElse(task::setAssignee, () -> {
+                    throw new IllegalArgumentException("任务负责人不存在");
+                });
     }
 
     @Override

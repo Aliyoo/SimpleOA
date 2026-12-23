@@ -57,6 +57,10 @@ const router = createRouter({
           meta: { requiresAuth: true, pageTitle: '任务管理' }
         },
         {
+          path: 'tasks/new',
+          redirect: '/tasks'
+        },
+        {
           path: 'outsourcing-management',
           name: 'OutsourcingManagement',
           component: () => import('@/views/OutsourcingManagement.vue'),
@@ -329,6 +333,9 @@ const router = createRouter({
 const routePermissionMap = {
   Dashboard: 'dashboard:view',
   Projects: 'project:view',
+  ProjectCreate: 'project:view',
+  ProjectEdit: 'project:view',
+  ProjectDetail: 'project:view',
   Tasks: 'task:view',
   OutsourcingManagement: 'outsourcing:view',
   PaymentManagement: 'payment:view',

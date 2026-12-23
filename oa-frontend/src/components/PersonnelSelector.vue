@@ -1,5 +1,5 @@
 <template>
-  <div class="personnel-selector">
+  <div class="personnel-selector" @input="handleSelectInput" @keydown.esc.capture="handleSearchEscape">
     <!-- 搜索框 -->
     <div v-if="showSearch" class="search-container">
       <el-input
@@ -416,6 +416,9 @@ function handleVisibleChange(visible) {
   if (visible && allUsers.value.length === 0) {
     fetchUsers()
   }
+  if (!visible && !props.showSearch) {
+    searchKeyword.value = ''
+  }
 }
 
 /**
@@ -469,11 +472,24 @@ function getStatusDisplayName(status) {
 }
 
 /**
- * 自定义筛选方法
+ * 自定义筛选方法。隐藏外部搜索框时以原生 input/Esc 事件同步关键词，
+ * 避免 el-select 在 Esc 后因 previousQuery 缓存跳过回调。
  */
-function filterMethod(query) {
-  // 由于我们使用外部搜索框，这里返回true让所有选项显示
+function filterMethod() {
   return true
+}
+
+function handleSelectInput(event) {
+  if (!props.showSearch && event.target instanceof HTMLInputElement) {
+    searchKeyword.value = event.target.value
+  }
+}
+
+function handleSearchEscape(event) {
+  if (!props.showSearch) {
+    searchKeyword.value = ''
+    event.target?.blur?.()
+  }
 }
 
 /**

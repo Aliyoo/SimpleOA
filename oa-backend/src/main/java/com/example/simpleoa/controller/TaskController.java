@@ -6,6 +6,7 @@ import com.example.simpleoa.model.User;
 import com.example.simpleoa.service.ProjectPermissionEvaluator;
 import com.example.simpleoa.service.ProjectService;
 import com.example.simpleoa.service.TaskService;
+import jakarta.persistence.EntityNotFoundException;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -42,7 +43,7 @@ public class TaskController {
         try {
             Task saved = taskService.createTask(task);
             return ResponseEntity.ok(saved);
-        } catch (IllegalArgumentException e) {
+        } catch (IllegalArgumentException | EntityNotFoundException e) {
             return badRequest("Failed to create task", e);
         } catch (Exception e) {
             return internalError("Failed to create task", e);
@@ -58,6 +59,8 @@ public class TaskController {
         try {
             Task updated = taskService.updateTask(task);
             return ResponseEntity.ok(updated);
+        } catch (IllegalArgumentException | EntityNotFoundException e) {
+            return badRequest("Failed to update task", e);
         } catch (Exception e) {
             return internalError("Failed to update task", e);
         }
@@ -105,18 +108,22 @@ public class TaskController {
 
     private Project resolveRequestedProject(Task task) {
         if (task == null || task.getProject() == null || task.getProject().getId() == null) {
-            throw new AccessDeniedException("无法识别任务所属项目");
+            throw new IllegalArgumentException("任务必须关联项目");
         }
-        return projectService.getProjectById(task.getProject().getId());
+        Project project = projectService.getProjectById(task.getProject().getId());
+        if (project == null) {
+            throw new EntityNotFoundException("Project not found");
+        }
+        return project;
     }
 
     private Task requireExistingTask(Long taskId) {
         if (taskId == null) {
-            throw new AccessDeniedException("无法识别要操作的任务");
+            throw new IllegalArgumentException("Task id is required");
         }
         Task existingTask = taskService.getTaskById(taskId);
         if (existingTask == null) {
-            throw new RuntimeException("Task not found");
+            throw new EntityNotFoundException("Task not found");
         }
         return existingTask;
     }

@@ -47,5 +47,6 @@ describe('P2-B project contract management UI', () => {
     expect(componentSource).toContain('终验日期不能早于初验日期')
     expect(componentSource).toContain('付款金额必须大于0')
     expect(componentSource).toContain('validatePaymentTerms')
+    expect(componentSource).not.toContain(':min="0.01"')
   })
 })

@@ -125,7 +125,6 @@
           <el-form-item label="合同金额" prop="amount">
             <el-input-number
               v-model="contractForm.amount"
-              :min="0.01"
               :precision="2"
               :controls="false"
               placeholder="请输入合同金额"
@@ -232,7 +231,6 @@
               >
                 <el-input-number
                   v-model="scope.row.amount"
-                  :min="0.01"
                   :precision="2"
                   :controls="false"
                   class="contract-form__wide"

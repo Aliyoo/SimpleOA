@@ -84,7 +84,7 @@ public class ProjectContractServiceImpl implements ProjectContractService {
     @Override
     @Transactional
     public ProjectContractResponseDTO updateContract(Long id, ProjectContractRequestDTO request) {
-        ProjectContract contract = contractRepository.findById(id)
+        ProjectContract contract = contractRepository.findByIdForUpdate(id)
                 .orElseThrow(() -> new EntityNotFoundException("Project contract not found"));
 
         applyRequest(contract, request);

@@ -165,7 +165,7 @@ class ProjectContractServiceImplTest {
         request.setName("更新后的合同");
         request.setPaymentTerms(null);
 
-        when(contractRepository.findById(11L)).thenReturn(Optional.of(existing));
+        when(contractRepository.findByIdForUpdate(11L)).thenReturn(Optional.of(existing));
         when(contractRepository.save(existing)).thenReturn(existing);
 
         ProjectContractResponseDTO response = contractService.updateContract(11L, request);
@@ -173,6 +173,7 @@ class ProjectContractServiceImplTest {
         assertEquals("更新后的合同", response.getName());
         assertSame(existingTerm, existing.getPaymentTerms().get(0));
         assertEquals(1, existing.getPaymentTerms().size());
+        verify(contractRepository).findByIdForUpdate(11L);
     }
 
     @Test
@@ -185,7 +186,7 @@ class ProjectContractServiceImplTest {
         duplicate.setId(21L);
         request.setPaymentTerms(List.of(first, duplicate));
 
-        when(contractRepository.findById(11L)).thenReturn(Optional.of(existing));
+        when(contractRepository.findByIdForUpdate(11L)).thenReturn(Optional.of(existing));
 
         assertThrows(IllegalArgumentException.class, () -> contractService.updateContract(11L, request));
     }
@@ -198,7 +199,7 @@ class ProjectContractServiceImplTest {
         foreignTerm.setId(99L);
         request.setPaymentTerms(List.of(foreignTerm));
 
-        when(contractRepository.findById(11L)).thenReturn(Optional.of(existing));
+        when(contractRepository.findByIdForUpdate(11L)).thenReturn(Optional.of(existing));
 
         assertThrows(IllegalArgumentException.class, () -> contractService.updateContract(11L, request));
     }

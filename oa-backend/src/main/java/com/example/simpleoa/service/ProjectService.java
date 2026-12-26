@@ -303,7 +303,7 @@ public class ProjectService {
         @CacheEvict(cacheNames = "project:manager", allEntries = true)
     })
     public void deleteProject(Long id) {
-        Project project = projectRepository.findById(id)
+        Project project = projectRepository.findByIdForUpdate(id)
             .orElseThrow(() -> new RuntimeException("项目不存在"));
 
         logger.info("Attempting to delete project {} ({})", id, project.getName());

@@ -34,12 +34,13 @@ class ProjectServiceDeletionTest {
     @Test
     void deleteProjectSoftCancelsWhenContractsExist() {
         Project project = project(7L);
-        when(projectRepository.findById(7L)).thenReturn(Optional.of(project));
+        when(projectRepository.findByIdForUpdate(7L)).thenReturn(Optional.of(project));
         when(contractRepository.countByProjectId(7L)).thenReturn(1L);
 
         projectService.deleteProject(7L);
 
         assertEquals(ProjectStatus.CANCELLED, project.getStatus());
+        verify(projectRepository).findByIdForUpdate(7L);
         verify(projectRepository).save(project);
         verify(projectRepository, never()).delete(project);
     }
@@ -47,7 +48,7 @@ class ProjectServiceDeletionTest {
     @Test
     void deleteProjectStillHardDeletesWhenNoAssociatedDataExists() {
         Project project = project(7L);
-        when(projectRepository.findById(7L)).thenReturn(Optional.of(project));
+        when(projectRepository.findByIdForUpdate(7L)).thenReturn(Optional.of(project));
 
         projectService.deleteProject(7L);
 

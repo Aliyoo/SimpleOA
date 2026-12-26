@@ -1,12 +1,14 @@
 <template>
   <div class="projects-container oa-page-container">
     <router-view v-if="$route.path !== '/projects'" @project-created="fetchProjects" />
-    
+
     <div v-else class="oa-page-content">
       <div class="oa-page-toolbar">
         <div class="oa-page-toolbar-left"></div>
         <div class="oa-page-toolbar-right">
-          <el-button v-if="$route.path === '/projects'" type="primary" @click="handleCreate">新建项目</el-button>
+          <el-button v-if="$route.path === '/projects' && canCreateProject" type="primary" @click="handleCreate">
+            新建项目
+          </el-button>
         </div>
       </div>
       <!-- 查询区域 -->
@@ -16,7 +18,13 @@
             <el-input v-model="searchForm.name" placeholder="请输入项目名称" clearable aria-label="项目名称"></el-input>
           </el-form-item>
           <el-form-item label="项目状态">
-            <el-select v-model="searchForm.status" placeholder="请选择状态" clearable style="width: 200px" aria-label="项目状态">
+            <el-select
+              v-model="searchForm.status"
+              placeholder="请选择状态"
+              clearable
+              style="width: 200px"
+              aria-label="项目状态"
+            >
               <el-option label="已取消" value="CANCELLED"></el-option>
               <el-option label="正常结项" value="COMPLETED"></el-option>
               <el-option label="中途关闭" value="CLOSED"></el-option>
@@ -34,11 +42,7 @@
               style="width: 200px"
               aria-label="项目经理"
             >
-              <el-option
-                v-for="manager in managerOptions"
-                :key="manager.id"
-                :label="manager.name"
-                :value="manager.id">
+              <el-option v-for="manager in managerOptions" :key="manager.id" :label="manager.name" :value="manager.id">
               </el-option>
             </el-select>
           </el-form-item>
@@ -83,12 +87,7 @@
               <el-tag v-if="hasResignedMembers(row)" type="warning" size="small" class="resigned-tag">
                 <el-icon><Warning /></el-icon><span>含离职成员</span>
               </el-tag>
-              <el-button
-                type="text"
-                size="small"
-                @click="handleViewMembers(row)"
-                class="view-members-btn"
-              >
+              <el-button type="text" size="small" class="view-members-btn" @click="handleViewMembers(row)">
                 查看详情
               </el-button>
             </div>
@@ -101,8 +100,14 @@
           </template>
           <template #action="{ row }">
             <el-button size="small" type="primary" plain @click="handleViewDetail(row)">详情</el-button>
-            <el-button size="small" @click="handleEdit(row)">编辑</el-button>
-            <el-button v-if="canFormalizeProject(row)" size="small" type="primary" plain @click="handleFormalizeProject(row)">
+            <el-button v-if="canManageProject(row)" size="small" @click="handleEdit(row)">编辑</el-button>
+            <el-button
+              v-if="canFormalizeProject(row)"
+              size="small"
+              type="primary"
+              plain
+              @click="handleFormalizeProject(row)"
+            >
               转为正式项目
             </el-button>
             <el-button v-if="canCompleteProject(row)" size="small" type="success" @click="handleCompleteProject(row)">
@@ -112,13 +117,7 @@
               中途关闭
             </el-button>
             <el-button size="small" type="info" @click="handleViewMemberHistory(row)">成员历史</el-button>
-            <el-button
-              v-if="userStore.isAdmin"
-              size="small"
-              type="danger"
-              @click="handleDelete(row)">
-              删除
-            </el-button>
+            <el-button v-if="userStore.isAdmin" size="small" type="danger" @click="handleDelete(row)"> 删除 </el-button>
           </template>
         </BaseTable>
 
@@ -149,19 +148,38 @@
                   </el-tag>
                 </dd>
                 <dt>项目周期</dt>
-                <dd>{{ formatDate(null, null, project.startDate) || '-' }} 至 {{ formatDate(null, null, project.endDate) || '-' }}</dd>
+                <dd>
+                  {{ formatDate(null, null, project.startDate) || '-' }} 至
+                  {{ formatDate(null, null, project.endDate) || '-' }}
+                </dd>
               </dl>
 
               <footer class="mobile-project-card__actions">
                 <el-button size="small" type="primary" plain @click="handleViewDetail(project)">详情</el-button>
-                <el-button size="small" @click="handleEdit(project)">编辑</el-button>
-                <el-button v-if="canFormalizeProject(project)" size="small" type="primary" plain @click="handleFormalizeProject(project)">
+                <el-button v-if="canManageProject(project)" size="small" @click="handleEdit(project)">编辑</el-button>
+                <el-button
+                  v-if="canFormalizeProject(project)"
+                  size="small"
+                  type="primary"
+                  plain
+                  @click="handleFormalizeProject(project)"
+                >
                   转为正式项目
                 </el-button>
-                <el-button v-if="canCompleteProject(project)" size="small" type="success" @click="handleCompleteProject(project)">
+                <el-button
+                  v-if="canCompleteProject(project)"
+                  size="small"
+                  type="success"
+                  @click="handleCompleteProject(project)"
+                >
                   正常结项
                 </el-button>
-                <el-button v-if="canCloseProject(project)" size="small" type="warning" @click="handleCloseProject(project)">
+                <el-button
+                  v-if="canCloseProject(project)"
+                  size="small"
+                  type="warning"
+                  @click="handleCloseProject(project)"
+                >
                   中途关闭
                 </el-button>
                 <el-button size="small" @click="handleViewMembers(project)">成员详情</el-button>
@@ -268,22 +286,14 @@
             <h3>{{ selectedProject.name }}</h3>
             <p class="project-description">{{ selectedProject.description || '暂无描述' }}</p>
           </div>
-          
+
           <div class="current-members">
             <h4>当前成员 ({{ currentMembers.length }})</h4>
             <div v-if="currentMembers.length > 0" class="members-list">
-              <div 
-                v-for="member in currentMembers" 
-                :key="member.id" 
-                class="member-item"
-              >
+              <div v-for="member in currentMembers" :key="member.id" class="member-item">
                 <div class="member-info">
                   <span class="member-name">{{ member.realName || member.username }}</span>
-                  <el-tag 
-                    :type="getStatusTagType(member.personnelStatus)" 
-                    size="small"
-                    class="member-status-tag"
-                  >
+                  <el-tag :type="getStatusTagType(member.personnelStatus)" size="small" class="member-status-tag">
                     {{ getStatusDisplayName(member.personnelStatus) }}
                   </el-tag>
                 </div>
@@ -295,7 +305,7 @@
             <el-empty v-else description="暂无成员" />
           </div>
         </div>
-        
+
         <template #footer>
           <el-button @click="membersDialogVisible = false">关闭</el-button>
           <el-button type="primary" @click="handleViewMemberHistory(selectedProject)">查看成员历史</el-button>
@@ -320,12 +330,12 @@
               <el-descriptions-item label="结束日期">{{ formatDate(selectedProject.endDate) }}</el-descriptions-item>
             </el-descriptions>
           </div>
-          
+
           <div class="member-history-timeline">
             <h4>成员变更历史</h4>
             <el-timeline v-if="memberHistory.length > 0">
               <el-timeline-item
-                v-for="(record, index) in memberHistory"
+                v-for="record in memberHistory"
                 :key="record.id"
                 :timestamp="formatDateTime(record.createdAt)"
                 placement="top"
@@ -339,11 +349,7 @@
                         <span v-if="record.userDepartment" class="user-department">
                           ({{ record.userDepartment }})
                         </span>
-                        <el-tag 
-                          :type="record.leaveDate ? 'danger' : 'success'" 
-                          size="small"
-                          class="action-tag"
-                        >
+                        <el-tag :type="record.leaveDate ? 'danger' : 'success'" size="small" class="action-tag">
                           {{ record.leaveDate ? '离开项目' : '加入项目' }}
                         </el-tag>
                       </div>
@@ -351,9 +357,7 @@
                         <span v-if="!record.leaveDate" class="join-date">
                           加入日期: {{ formatDate(record.joinDate) }}
                         </span>
-                        <span v-else class="leave-date">
-                          离开日期: {{ formatDate(record.leaveDate) }}
-                        </span>
+                        <span v-else class="leave-date"> 离开日期: {{ formatDate(record.leaveDate) }} </span>
                       </div>
                       <div v-if="record.operatorRealName || record.operatorName" class="operator-info">
                         操作人: {{ record.operatorRealName || record.operatorName }}
@@ -366,7 +370,7 @@
             <el-empty v-else description="暂无成员变更记录" />
           </div>
         </div>
-        
+
         <template #footer>
           <el-button @click="memberHistoryDialogVisible = false">关闭</el-button>
         </template>
@@ -382,6 +386,10 @@ import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Warning } from '@element-plus/icons-vue'
 import { useUserStore } from '../stores/user'
+import {
+  canCreateProject as canUserCreateProject,
+  canManageProject as canUserManageProject
+} from '@/utils/projectAccess'
 import BaseTable from '@/components/BaseTable.vue'
 import PersonnelSelector from '@/components/PersonnelSelector.vue'
 
@@ -435,19 +443,15 @@ const filteredProjects = computed(() => {
   let filtered = projects.value
 
   if (searchForm.value.name) {
-    filtered = filtered.filter(project => 
-      project.name.toLowerCase().includes(searchForm.value.name.toLowerCase())
-    )
+    filtered = filtered.filter((project) => project.name.toLowerCase().includes(searchForm.value.name.toLowerCase()))
   }
 
   if (searchForm.value.status) {
-    filtered = filtered.filter(project => project.status === searchForm.value.status)
+    filtered = filtered.filter((project) => project.status === searchForm.value.status)
   }
 
   if (searchForm.value.managerId) {
-    filtered = filtered.filter(project => 
-      project.manager && project.manager.id === searchForm.value.managerId
-    )
+    filtered = filtered.filter((project) => project.manager && project.manager.id === searchForm.value.managerId)
   }
 
   return filtered
@@ -466,7 +470,7 @@ const fetchProjects = async () => {
 const fetchManagers = async () => {
   try {
     const response = await api.get('/api/users/assignable')
-    managerOptions.value = response.data.map(user => ({
+    managerOptions.value = response.data.map((user) => ({
       id: user.id,
       name: user.realName || user.username
     }))
@@ -483,16 +487,16 @@ const getMembersCount = (project) => {
 // 检查是否有离职成员
 const hasResignedMembers = (project) => {
   if (!project.members) return false
-  return project.members.some(member => member.personnelStatus === 'RESIGNED')
+  return project.members.some((member) => member.personnelStatus === 'RESIGNED')
 }
 
 // 获取状态显示名称
 const getStatusDisplayName = (status) => {
   const statusMap = {
-    'ACTIVE': '在职',
-    'PROBATION': '试用期',
-    'SUSPENDED': '停职',
-    'RESIGNED': '离职'
+    ACTIVE: '在职',
+    PROBATION: '试用期',
+    SUSPENDED: '停职',
+    RESIGNED: '离职'
   }
   return statusMap[status] || status
 }
@@ -500,10 +504,10 @@ const getStatusDisplayName = (status) => {
 // 获取状态标签类型
 const getStatusTagType = (status) => {
   const typeMap = {
-    'ACTIVE': 'success',
-    'PROBATION': 'warning',
-    'SUSPENDED': 'info',
-    'RESIGNED': 'danger'
+    ACTIVE: 'success',
+    PROBATION: 'warning',
+    SUSPENDED: 'info',
+    RESIGNED: 'danger'
   }
   return typeMap[status] || 'default'
 }
@@ -511,15 +515,15 @@ const getStatusTagType = (status) => {
 // 获取项目状态标签类型
 const getProjectStatusType = (status) => {
   const typeMap = {
-    'PLANNING': 'info',
-    'IN_PROGRESS': 'primary',
-    'REQUIREMENT': 'warning',
-    'DESIGN': 'warning',
-    'DEVELOPMENT': 'primary',
-    'ACCEPTANCE': 'success',
-    'COMPLETED': 'success',
-    'CANCELLED': 'danger',
-    'CLOSED': 'info'
+    PLANNING: 'info',
+    IN_PROGRESS: 'primary',
+    REQUIREMENT: 'warning',
+    DESIGN: 'warning',
+    DEVELOPMENT: 'primary',
+    ACCEPTANCE: 'success',
+    COMPLETED: 'success',
+    CANCELLED: 'danger',
+    CLOSED: 'info'
   }
   return typeMap[status] || 'default'
 }
@@ -534,12 +538,12 @@ const handleViewMembers = async (project) => {
 // 查看项目成员历史
 const handleViewMemberHistory = async (project) => {
   selectedProject.value = project
-  
+
   try {
     const response = await api.get(`/api/projects/${project.id}/member-history`)
     memberHistory.value = response.data
     memberHistoryDialogVisible.value = true
-    
+
     // 如果成员详情对话框是打开的，关闭它
     if (membersDialogVisible.value) {
       membersDialogVisible.value = false
@@ -568,19 +572,8 @@ const handleEdit = (project) => {
   router.push(`/projects/edit/${project.id}`)
 }
 
-const hasAdminRole = () => {
-  const roles = userStore.user?.roles || []
-  return userStore.isAdmin || roles.some((role) => {
-    const roleName = typeof role === 'string' ? role : role?.name
-    return roleName === 'ADMIN' || roleName === 'ROLE_ADMIN'
-  })
-}
-
-const canManageProject = (project) => {
-  const currentUserId = userStore.user?.id
-  if (!currentUserId) return false
-  return hasAdminRole() || project.manager?.id === currentUserId || project.createdBy === currentUserId
-}
+const canCreateProject = computed(() => canUserCreateProject(userStore.user))
+const canManageProject = (project) => canUserManageProject(userStore.user, project)
 
 const isLifecycleFinal = (project) => ['COMPLETED', 'CLOSED', 'CANCELLED'].includes(project.status)
 
@@ -720,16 +713,12 @@ const handleDelete = async (project) => {
   }
 
   try {
-    await ElMessageBox.confirm(
-      `确定要删除项目 "${project.name}" 吗？此操作不可撤销。`,
-      '删除确认',
-      {
-        confirmButtonText: '确定删除',
-        cancelButtonText: '取消',
-        type: 'warning',
-        confirmButtonClass: 'el-button--danger'
-      }
-    )
+    await ElMessageBox.confirm(`确定要删除项目 "${project.name}" 吗？此操作不可撤销。`, '删除确认', {
+      confirmButtonText: '确定删除',
+      cancelButtonText: '取消',
+      type: 'warning',
+      confirmButtonClass: 'el-button--danger'
+    })
 
     await api.delete(`/api/projects/${project.id}`)
     await fetchProjects()
@@ -771,23 +760,23 @@ const formatStatus = (row, col, status) => {
     CANCELLED: '已取消',
     CLOSED: '中途关闭'
   }
-  return statusMap[status] || status;
+  return statusMap[status] || status
 }
 
 const formatDate = (row, col, date) => {
-  if (!date) return '';
+  if (!date) return ''
 
   // 尝试将日期字符串转换为 Date 对象
-  const d = new Date(date);
-  
+  const d = new Date(date)
+
   // 检查日期是否有效
   if (isNaN(d.getTime())) {
-    console.error('无效日期:', date);
-    return '无效日期';
+    console.error('无效日期:', date)
+    return '无效日期'
   }
 
   // 格式化为可读的日期格式，例如 'YYYY-MM-DD'
-  return d.toISOString().split('T')[0]; // 只返回日期部分
+  return d.toISOString().split('T')[0] // 只返回日期部分
 }
 
 onMounted(() => {
@@ -1133,13 +1122,13 @@ onMounted(() => {
     align-items: flex-start;
     gap: 4px;
   }
-  
+
   .member-info {
     flex-direction: column;
     align-items: flex-start;
     gap: 4px;
   }
-  
+
   .member-status-tag {
     margin-left: 0;
   }

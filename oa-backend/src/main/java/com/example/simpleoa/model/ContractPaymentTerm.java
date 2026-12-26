@@ -3,7 +3,9 @@ package com.example.simpleoa.model;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Data;
+import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
+import lombok.ToString;
 
 import java.time.LocalDate;
 
@@ -21,6 +23,8 @@ public class ContractPaymentTerm {
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "contract_id", nullable = false)
+    @EqualsAndHashCode.Exclude
+    @ToString.Exclude
     private ProjectContract contract;
 
     @Column(name = "term_name", nullable = false)

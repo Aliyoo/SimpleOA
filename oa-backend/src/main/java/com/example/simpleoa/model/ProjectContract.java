@@ -3,7 +3,9 @@ package com.example.simpleoa.model;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Data;
+import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
+import lombok.ToString;
 
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -70,6 +72,8 @@ public class ProjectContract {
 
     @OneToMany(mappedBy = "contract", cascade = CascadeType.ALL, orphanRemoval = true)
     @OrderBy("termOrder ASC, id ASC")
+    @EqualsAndHashCode.Exclude
+    @ToString.Exclude
     private List<ContractPaymentTerm> paymentTerms = new ArrayList<>();
 
     public void replacePaymentTerms(List<ContractPaymentTerm> terms) {

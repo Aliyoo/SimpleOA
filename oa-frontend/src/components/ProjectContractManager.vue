@@ -587,13 +587,12 @@ const buildPayload = () => {
 
 const submitContract = async () => {
   if (!contractFormRef.value) return
+  const valid = await contractFormRef.value.validate().catch(() => false)
   const paymentTermError = validatePaymentTerms()
   if (paymentTermError) {
     ElMessage.error(paymentTermError)
     return
   }
-
-  const valid = await contractFormRef.value.validate().catch(() => false)
   if (!valid) return
 
   saving.value = true

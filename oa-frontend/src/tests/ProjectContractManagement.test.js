@@ -53,10 +53,12 @@ describe('P2-B project contract management UI', () => {
   })
 
   it('shows payment term validation errors even when table inline errors are clipped', () => {
+    const formValidationIndex = componentSource.indexOf('const valid = await contractFormRef.value.validate()')
     const manualValidationIndex = componentSource.indexOf('const paymentTermError = validatePaymentTerms()')
-    const formValidationIndex = componentSource.indexOf('contractFormRef.value.validate()')
-    expect(manualValidationIndex).toBeGreaterThan(-1)
-    expect(formValidationIndex).toBeGreaterThan(manualValidationIndex)
+    const invalidReturnIndex = componentSource.indexOf('if (!valid) return', formValidationIndex)
+    expect(formValidationIndex).toBeGreaterThan(-1)
+    expect(manualValidationIndex).toBeGreaterThan(formValidationIndex)
+    expect(manualValidationIndex).toBeLessThan(invalidReturnIndex)
     expect(componentSource).toContain('ElMessage.error(paymentTermError)')
   })
 })

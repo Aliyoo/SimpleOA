@@ -483,10 +483,10 @@ const serializePaymentTerms = (terms) =>
   JSON.stringify(
     (terms || []).map((term) => [
       term.id ?? null,
-      term.termName || '',
-      term.amount ?? null,
-      term.condition || '',
-      term.plannedDate || ''
+      (term.termName || '').trim(),
+      term.amount == null ? null : Number(term.amount),
+      trimToNull(term.condition),
+      term.plannedDate || null
     ])
   )
 

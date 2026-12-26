@@ -21,6 +21,8 @@ describe('P2-B project contract management UI', () => {
     expect(componentSource).toContain(
       'serializePaymentTerms(contractForm.value.paymentTerms) !== initialPaymentTermsSnapshot.value'
     )
+    expect(componentSource).toContain("(term.termName || '').trim()")
+    expect(componentSource).toContain('trimToNull(term.condition)')
     expect(componentSource).toContain('id: term.id ?? undefined')
     expect(componentSource).toContain('termOrder: index + 1')
     expect(componentSource).toContain('movePaymentTerm')
@@ -49,4 +51,5 @@ describe('P2-B project contract management UI', () => {
     expect(componentSource).toContain('validatePaymentTerms')
     expect(componentSource).not.toContain(':min="0.01"')
   })
+
 })

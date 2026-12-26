@@ -318,6 +318,7 @@ const detailLoadingId = ref(null)
 const loadError = ref('')
 const dialogVisible = ref(false)
 const editingContractId = ref(null)
+const initialPaymentTermsSnapshot = ref('[]')
 const contractFormRef = ref(null)
 
 const emptyPaymentTerm = () => ({
@@ -463,6 +464,7 @@ const fetchContracts = async () => {
 
 const resetForm = () => {
   editingContractId.value = null
+  initialPaymentTermsSnapshot.value = '[]'
   contractForm.value = emptyForm()
 }
 
@@ -478,6 +480,17 @@ const copyTermToForm = (term) => ({
   condition: term.condition || '',
   plannedDate: term.plannedDate || ''
 })
+
+const serializePaymentTerms = (terms) =>
+  JSON.stringify(
+    (terms || []).map((term) => [
+      term.id ?? null,
+      term.termName || '',
+      term.amount ?? null,
+      term.condition || '',
+      term.plannedDate || ''
+    ])
+  )
 
 const fillForm = (contract) => {
   editingContractId.value = contract.id
@@ -495,6 +508,7 @@ const fillForm = (contract) => {
     finalAcceptanceDate: contract.finalAcceptanceDate || '',
     paymentTerms: (contract.paymentTerms || []).map(copyTermToForm)
   }
+  initialPaymentTermsSnapshot.value = serializePaymentTerms(contractForm.value.paymentTerms)
 }
 
 const openEditDialog = async (contract) => {
@@ -541,27 +555,37 @@ const validatePaymentTerms = () => {
   return null
 }
 
-const buildPayload = () => ({
-  name: contractForm.value.name.trim(),
-  clientName: contractForm.value.clientName.trim(),
-  amount: Number(contractForm.value.amount),
-  status: contractForm.value.status,
-  signDate: contractForm.value.status === 'SIGNED' ? contractForm.value.signDate || null : null,
-  planInitialAcceptanceDate: contractForm.value.planInitialAcceptanceDate || null,
-  initialAcceptanceStatus: trimToNull(contractForm.value.initialAcceptanceStatus),
-  initialAcceptanceDate: contractForm.value.initialAcceptanceDate || null,
-  planFinalAcceptanceDate: contractForm.value.planFinalAcceptanceDate || null,
-  finalAcceptanceStatus: trimToNull(contractForm.value.finalAcceptanceStatus),
-  finalAcceptanceDate: contractForm.value.finalAcceptanceDate || null,
-  paymentTerms: contractForm.value.paymentTerms.map((term, index) => ({
-    id: term.id ?? undefined,
-    termName: term.termName.trim(),
-    amount: Number(term.amount),
-    condition: trimToNull(term.condition),
-    plannedDate: term.plannedDate || null,
-    termOrder: index + 1
-  }))
-})
+const buildPayload = () => {
+  const payload = {
+    name: contractForm.value.name.trim(),
+    clientName: contractForm.value.clientName.trim(),
+    amount: Number(contractForm.value.amount),
+    status: contractForm.value.status,
+    signDate: contractForm.value.status === 'SIGNED' ? contractForm.value.signDate || null : null,
+    planInitialAcceptanceDate: contractForm.value.planInitialAcceptanceDate || null,
+    initialAcceptanceStatus: trimToNull(contractForm.value.initialAcceptanceStatus),
+    initialAcceptanceDate: contractForm.value.initialAcceptanceDate || null,
+    planFinalAcceptanceDate: contractForm.value.planFinalAcceptanceDate || null,
+    finalAcceptanceStatus: trimToNull(contractForm.value.finalAcceptanceStatus),
+    finalAcceptanceDate: contractForm.value.finalAcceptanceDate || null
+  }
+
+  if (
+    !editingContractId.value ||
+    serializePaymentTerms(contractForm.value.paymentTerms) !== initialPaymentTermsSnapshot.value
+  ) {
+    payload.paymentTerms = contractForm.value.paymentTerms.map((term, index) => ({
+      id: term.id ?? undefined,
+      termName: term.termName.trim(),
+      amount: Number(term.amount),
+      condition: trimToNull(term.condition),
+      plannedDate: term.plannedDate || null,
+      termOrder: index + 1
+    }))
+  }
+
+  return payload
+}
 
 const submitContract = async () => {
   if (!contractFormRef.value) return

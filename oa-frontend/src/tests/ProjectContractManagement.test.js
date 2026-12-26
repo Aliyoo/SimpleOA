@@ -15,9 +15,12 @@ describe('P2-B project contract management UI', () => {
     expect(componentSource).not.toContain('删除合同')
   })
 
-  it('preserves payment term ids and submits the complete ordered replacement list', () => {
+  it('preserves payment term ids and only replaces terms after the user edits them', () => {
     expect(componentSource).toContain('paymentTerms: (contract.paymentTerms || []).map(copyTermToForm)')
-    expect(componentSource).toContain('paymentTerms: contractForm.value.paymentTerms.map((term, index) => ({')
+    expect(componentSource).toContain('payload.paymentTerms = contractForm.value.paymentTerms.map((term, index) => ({')
+    expect(componentSource).toContain(
+      'serializePaymentTerms(contractForm.value.paymentTerms) !== initialPaymentTermsSnapshot.value'
+    )
     expect(componentSource).toContain('id: term.id ?? undefined')
     expect(componentSource).toContain('termOrder: index + 1')
     expect(componentSource).toContain('movePaymentTerm')

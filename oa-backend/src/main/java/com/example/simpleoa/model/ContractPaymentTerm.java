@@ -3,7 +3,11 @@ package com.example.simpleoa.model;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Data;
+import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
+import lombok.ToString;
+
+import java.time.LocalDate;
 
 @Entity
 @Table(name = "contract_payment_term", indexes = {
@@ -19,6 +23,8 @@ public class ContractPaymentTerm {
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "contract_id", nullable = false)
+    @EqualsAndHashCode.Exclude
+    @ToString.Exclude
     private ProjectContract contract;
 
     @Column(name = "term_name", nullable = false)
@@ -29,4 +35,10 @@ public class ContractPaymentTerm {
 
     @Column(name = "payment_condition", columnDefinition = "TEXT")
     private String condition;
+
+    @Column(name = "planned_date")
+    private LocalDate plannedDate;
+
+    @Column(name = "term_order")
+    private Integer termOrder;
 }

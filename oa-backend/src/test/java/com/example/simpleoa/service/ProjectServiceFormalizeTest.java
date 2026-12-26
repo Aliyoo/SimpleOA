@@ -4,6 +4,7 @@ import com.example.simpleoa.dto.ProjectFormalizeRequestDTO;
 import com.example.simpleoa.model.Project;
 import com.example.simpleoa.model.ProjectStatus;
 import com.example.simpleoa.model.User;
+import com.example.simpleoa.repository.ProjectContractRepository;
 import com.example.simpleoa.repository.ProjectRepository;
 import com.example.simpleoa.repository.UserRepository;
 import org.junit.jupiter.api.Test;
@@ -28,11 +29,13 @@ class ProjectServiceFormalizeTest {
     private final UserRepository userRepository = mock(UserRepository.class);
     private final WorkTimeService workTimeService = mock(WorkTimeService.class);
     private final ProjectMemberHistoryService memberHistoryService = mock(ProjectMemberHistoryService.class);
+    private final ProjectContractRepository contractRepository = mock(ProjectContractRepository.class);
     private final ProjectService projectService = new ProjectService(
             projectRepository,
             userRepository,
             workTimeService,
-            memberHistoryService
+            memberHistoryService,
+            contractRepository
     );
 
     @Test

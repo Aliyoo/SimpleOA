@@ -3,8 +3,14 @@ package com.example.simpleoa.model;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Data;
+import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
+import lombok.ToString;
+
+import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.Date;
+import java.util.List;
 
 @Entity
 @Table(name = "project_contract", indexes = {
@@ -32,34 +38,29 @@ public class ProjectContract {
     private Double amount;
 
     // 已签订, 未签订 等
-    @Column(nullable = false)
+    @Column(nullable = false, length = 50)
     private String status = "UNSIGNED";
 
     @Column(name = "sign_date")
-    @Temporal(TemporalType.DATE)
-    private Date signDate;
+    private LocalDate signDate;
 
     @Column(name = "plan_initial_acceptance_date")
-    @Temporal(TemporalType.DATE)
-    private Date planInitialAcceptanceDate;
+    private LocalDate planInitialAcceptanceDate;
 
-    @Column(name = "initial_acceptance_status")
+    @Column(name = "initial_acceptance_status", length = 50)
     private String initialAcceptanceStatus;
 
     @Column(name = "initial_acceptance_date")
-    @Temporal(TemporalType.DATE)
-    private Date initialAcceptanceDate;
+    private LocalDate initialAcceptanceDate;
 
     @Column(name = "plan_final_acceptance_date")
-    @Temporal(TemporalType.DATE)
-    private Date planFinalAcceptanceDate;
+    private LocalDate planFinalAcceptanceDate;
 
-    @Column(name = "final_acceptance_status")
+    @Column(name = "final_acceptance_status", length = 50)
     private String finalAcceptanceStatus;
 
     @Column(name = "final_acceptance_date")
-    @Temporal(TemporalType.DATE)
-    private Date finalAcceptanceDate;
+    private LocalDate finalAcceptanceDate;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "created_by")
@@ -68,6 +69,27 @@ public class ProjectContract {
     @Column(name = "create_time", updatable = false)
     @Temporal(TemporalType.TIMESTAMP)
     private Date createTime;
+
+    @OneToMany(mappedBy = "contract", cascade = CascadeType.ALL, orphanRemoval = true)
+    @OrderBy("termOrder ASC, id ASC")
+    @EqualsAndHashCode.Exclude
+    @ToString.Exclude
+    private List<ContractPaymentTerm> paymentTerms = new ArrayList<>();
+
+    public void replacePaymentTerms(List<ContractPaymentTerm> terms) {
+        paymentTerms.clear();
+        if (terms != null) {
+            terms.forEach(this::addPaymentTerm);
+        }
+    }
+
+    public void addPaymentTerm(ContractPaymentTerm term) {
+        if (term == null) {
+            return;
+        }
+        term.setContract(this);
+        paymentTerms.add(term);
+    }
 
     @PrePersist
     public void prePersist() {

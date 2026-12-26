@@ -153,6 +153,33 @@ public class ProjectPermissionEvaluator {
     }
 
     /**
+     * 检查用户是否可以查看项目财务资料（合同、回款等）。
+     * 项目成员身份本身不授权查看财务资料。
+     */
+    public boolean canViewProjectFinancials(User user, Project project) {
+        if (user == null || project == null) {
+            return false;
+        }
+
+        if (hasRole(user, "ROLE_ADMIN") || hasRole(user, "ROLE_FINANCE")) {
+            return true;
+        }
+
+        return project.getManager() != null && user.getId() != null
+                && user.getId().equals(project.getManager().getId());
+    }
+
+    /**
+     * 检查用户是否可以维护项目财务资料（合同、回款等）。
+     */
+    public boolean canManageProjectFinancials(User user) {
+        if (user == null) {
+            return false;
+        }
+        return hasRole(user, "ROLE_ADMIN") || hasRole(user, "ROLE_FINANCE");
+    }
+
+    /**
      * 检查用户是否可以管理项目工时
      * @param user 用户
      * @param project 项目

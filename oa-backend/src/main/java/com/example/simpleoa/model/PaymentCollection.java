@@ -1,5 +1,6 @@
 package com.example.simpleoa.model;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Data;
@@ -40,6 +41,12 @@ public class PaymentCollection {
     @Column(columnDefinition = "TEXT")
     private String remarks;
 
+    // 旧 /api/collections 仍直接序列化实体；合同关联与作废审计待专用 API 暴露，避免被客户端伪造。
+    @JsonIgnore
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "project_contract_id")
+    private ProjectContract projectContract;
+
     @ManyToOne
     @JoinColumn(name = "recorded_by")
     private User recordedBy;
@@ -47,4 +54,18 @@ public class PaymentCollection {
     @Column
     @Temporal(TemporalType.TIMESTAMP)
     private Date recordTime;
+
+    @JsonIgnore
+    @Column(name = "void_reason", columnDefinition = "TEXT")
+    private String voidReason;
+
+    @JsonIgnore
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "voided_by")
+    private User voidedBy;
+
+    @JsonIgnore
+    @Column(name = "void_time")
+    @Temporal(TemporalType.TIMESTAMP)
+    private Date voidTime;
 }

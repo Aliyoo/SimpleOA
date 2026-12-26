@@ -447,7 +447,16 @@ function checkPermissionAndNavigate(to, next, userStore) {
     if (userStore.hasPermission(requiredPermission)) {
       next()
     } else {
-      // 如果没有权限，跳转到用户菜单中第一个可访问页面
+      // 如果没有权限，优先保持既有 Dashboard/Profile 回退，再进入用户菜单中第一个可访问页面
+      if (userStore.hasPermission('dashboard:view')) {
+        next({ name: 'Dashboard' })
+        return
+      }
+      if (userStore.hasPermission('profile:view')) {
+        next({ name: 'Profile' })
+        return
+      }
+
       const firstMenuPath = findFirstVisibleLeafMenuPath(userStore.menus, (path) => {
         const resolved = router.resolve(path)
         if (resolved.matched.length === 0) return false

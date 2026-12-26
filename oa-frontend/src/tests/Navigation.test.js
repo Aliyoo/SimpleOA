@@ -40,9 +40,10 @@ describe('navigation menu fallback', () => {
     expect(findFirstVisibleLeafMenuPath(null)).toBeNull()
   })
 
-  it('router fallback uses the first navigable menu path instead of only dashboard/profile', () => {
+  it('router fallback keeps dashboard/profile then uses the first navigable menu path', () => {
+    expect(routerSource).toContain("next({ name: 'Dashboard' })")
+    expect(routerSource).toContain("next({ name: 'Profile' })")
     expect(routerSource).toContain('findFirstVisibleLeafMenuPath(userStore.menus')
     expect(routerSource).toContain('router.resolve(path)')
-    expect(routerSource).not.toContain("next({ name: 'Profile' })")
   })
 })

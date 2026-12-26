@@ -61,4 +61,9 @@ describe('P2-B project contract management UI', () => {
     expect(manualValidationIndex).toBeLessThan(invalidReturnIndex)
     expect(componentSource).toContain('ElMessage.error(paymentTermError)')
   })
+
+  it('keeps payment term table inputs free from the dialog label indentation', () => {
+    expect(componentSource).toContain('.contract-form__cell-form-item :deep(.el-form-item__content)')
+    expect(componentSource).toContain('margin-left: 0 !important')
+  })
 })

@@ -725,6 +725,10 @@ onMounted(() => {
   margin-bottom: 0;
 }
 
+.contract-form__cell-form-item :deep(.el-form-item__content) {
+  margin-left: 0 !important;
+}
+
 .contract-form__terms-table {
   width: 100%;
   margin-bottom: 12px;

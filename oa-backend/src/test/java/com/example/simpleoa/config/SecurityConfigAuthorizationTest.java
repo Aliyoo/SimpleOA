@@ -2,11 +2,14 @@ package com.example.simpleoa.config;
 
 import com.example.simpleoa.controller.BudgetController;
 import com.example.simpleoa.controller.PaymentController;
+import com.example.simpleoa.controller.ProjectContractController;
 import com.example.simpleoa.controller.ReimbursementController;
 import com.example.simpleoa.controller.SystemConfigController;
 import com.example.simpleoa.security.JwtTokenProvider;
 import com.example.simpleoa.service.BudgetService;
 import com.example.simpleoa.service.PaymentService;
+import com.example.simpleoa.service.ProjectContractService;
+import com.example.simpleoa.service.ProjectPermissionEvaluator;
 import com.example.simpleoa.service.ProjectService;
 import com.example.simpleoa.service.ReimbursementService;
 import com.example.simpleoa.service.SystemConfigService;
@@ -28,7 +31,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@WebMvcTest({ PaymentController.class, SystemConfigController.class, BudgetController.class, ReimbursementController.class })
+@WebMvcTest({ PaymentController.class, SystemConfigController.class, BudgetController.class, ReimbursementController.class, ProjectContractController.class })
 @Import(SecurityConfig.class)
 class SecurityConfigAuthorizationTest {
 
@@ -55,6 +58,12 @@ class SecurityConfigAuthorizationTest {
 
     @MockBean
     private ReimbursementService reimbursementService;
+
+    @MockBean
+    private ProjectContractService projectContractService;
+
+    @MockBean
+    private ProjectPermissionEvaluator projectPermissionEvaluator;
 
     @Test
     @WithMockUser(username = "employee", roles = {"USER"})
@@ -154,6 +163,17 @@ class SecurityConfigAuthorizationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{}"))
                 .andExpect(status().isOk());
+    }
+
+    @Test
+    @WithMockUser(username = "employee", roles = {"USER"})
+    void employeeCannotCreateProjectContract() throws Exception {
+        mockMvc.perform(post("/api/projects/1/contracts")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isForbidden());
+
+        verifyNoInteractions(projectContractService);
     }
 
     @Test

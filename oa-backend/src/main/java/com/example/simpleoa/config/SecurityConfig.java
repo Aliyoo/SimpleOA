@@ -32,6 +32,9 @@ public class    SecurityConfig {
     private static final String[] FINANCE_RESOURCE_PATHS = {
         "/api/payment", "/api/payment/**", "/api/collections", "/api/collections/**"
     };
+    private static final String[] CONTRACT_WRITE_PATHS = {
+        "/api/contracts", "/api/contracts/**", "/api/projects/*/contracts"
+    };
     private static final String[] PROJECT_WRITE_PATHS = {
         "/api/projects", "/api/projects/*", "/api/projects/*/members/**",
         "/api/projects/*/tasks/**", "/api/projects/*/status"
@@ -88,6 +91,12 @@ public class    SecurityConfig {
                 .requestMatchers(HttpMethod.PATCH, FINANCE_RESOURCE_PATHS).hasAnyRole("FINANCE", "ADMIN")
                 .requestMatchers(HttpMethod.DELETE, FINANCE_RESOURCE_PATHS).hasAnyRole("FINANCE", "ADMIN")
                 .requestMatchers(FINANCE_RESOURCE_PATHS).hasAnyRole("FINANCE", "ADMIN", "MANAGER", "PROJECT_MANAGER")
+
+                // 项目合同属于财务资料：财务综合部/管理员可写；读取仍需认证并由控制器做项目对象级判断
+                .requestMatchers(HttpMethod.POST, CONTRACT_WRITE_PATHS).hasAnyRole("FINANCE", "ADMIN")
+                .requestMatchers(HttpMethod.PUT, CONTRACT_WRITE_PATHS).hasAnyRole("FINANCE", "ADMIN")
+                .requestMatchers(HttpMethod.PATCH, CONTRACT_WRITE_PATHS).hasAnyRole("FINANCE", "ADMIN")
+                .requestMatchers(HttpMethod.DELETE, CONTRACT_WRITE_PATHS).hasAnyRole("FINANCE", "ADMIN")
 
                 // 报销财务审查：财务/管理员专属
                 .requestMatchers(HttpMethod.POST, "/api/oa/reimbursement/*/finance-review").hasAnyRole("FINANCE", "ADMIN")

@@ -5,6 +5,8 @@ import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+import java.time.LocalDate;
+
 @Entity
 @Table(name = "contract_payment_term", indexes = {
     @Index(name = "idx_payment_term_contract", columnList = "contract_id")
@@ -29,4 +31,10 @@ public class ContractPaymentTerm {
 
     @Column(name = "payment_condition", columnDefinition = "TEXT")
     private String condition;
+
+    @Column(name = "planned_date")
+    private LocalDate plannedDate;
+
+    @Column(name = "term_order")
+    private Integer termOrder;
 }

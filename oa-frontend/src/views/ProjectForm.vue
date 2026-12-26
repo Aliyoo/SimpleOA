@@ -2,97 +2,99 @@
   <div class="project-form-container oa-page-container">
     <div class="oa-page-content">
       <div class="project-form-content">
-        <el-form ref="projectFormRef" :model="projectForm" :rules="rules" label-width="120px">
-      <el-form-item label="项目名称" prop="name">
-        <el-input v-model="projectForm.name"></el-input>
-      </el-form-item>
-      <el-form-item label="开始日期" prop="startDate">
-        <el-date-picker
-          v-model="projectForm.startDate"
-          type="date"
-          placeholder="选择日期"
-          format="YYYY-MM-DD"
-          value-format="YYYY-MM-DD"
-        ></el-date-picker>
-      </el-form-item>
-      <el-form-item label="结束日期" prop="endDate">
-        <el-date-picker
-          v-model="projectForm.endDate"
-          type="date"
-          placeholder="选择日期"
-          format="YYYY-MM-DD"
-          value-format="YYYY-MM-DD"
-        ></el-date-picker>
-      </el-form-item>
-      <el-form-item label="项目经理" prop="managerId">
-        <PersonnelSelector
-          v-model="projectForm.managerId"
-          :multiple="false"
-          placeholder="请选择项目经理"
-          :show-search="false"
-          :show-status-filter="false"
-          :show-employee-number="false"
-          :show-department="true"
-          :include-statuses="['ACTIVE', 'PROBATION']"
-          :filterable="true"
-          @change="handleManagerChange"
-        />
-      </el-form-item>
-      <el-form-item label="项目成员" prop="memberIds">
-        <PersonnelSelector
-          v-model="projectForm.memberIds"
-          :multiple="true"
-          placeholder="请选择项目成员"
-          :disabled="isClosedProject"
-          :show-search="false"
-          :show-status-filter="false"
-          :show-employee-number="false"
-          :show-department="true"
-          :show-selected-info="true"
-          :include-statuses="['ACTIVE', 'PROBATION']"
-          :filterable="true"
-          :collapse-tags="true"
-          :collapse-tags-tooltip="true"
-          @change="handleMembersChange"
-        />
-      </el-form-item>
-      <el-form-item label="项目描述" prop="description">
-        <el-input v-model="projectForm.description" type="textarea" rows="4"></el-input>
-      </el-form-item>
-      <el-form-item label="项目状态" prop="status">
-        <el-select v-model="projectForm.status" placeholder="请选择项目状态">
-          <el-option label="规划中" :value="'PLANNING'"></el-option>
-          <el-option label="进行中" :value="'IN_PROGRESS'"></el-option>
-          <el-option label="需求阶段" :value="'REQUIREMENT'"></el-option>
-          <el-option label="设计阶段" :value="'DESIGN'"></el-option>
-          <el-option label="开发阶段" :value="'DEVELOPMENT'"></el-option>
-          <el-option label="终验阶段" :value="'ACCEPTANCE'"></el-option>
-          <el-option label="正常结项" :value="'COMPLETED'"></el-option>
-          <el-option label="已取消" :value="'CANCELLED'"></el-option>
-          <el-option label="中途关闭" :value="'CLOSED'"></el-option>
-        </el-select>
-      </el-form-item>
-      <el-form-item label="优先级" prop="priority">
-        <el-input v-model="projectForm.priority"></el-input>
-      </el-form-item>
-      <el-form-item label="项目类型" prop="type">
-        <el-input v-model="projectForm.type"></el-input>
-      </el-form-item>
-      <el-form-item v-if="canEditTotalBudget" label="项目总预算" prop="totalBudget">
-        <el-input-number
-          v-model="projectForm.totalBudget"
-          :min="0"
-          :precision="2"
-          :controls="false"
-          placeholder="请输入项目总预算"
-          style="width: 240px"
-        />
-      </el-form-item>
-      <el-form-item>
-        <el-button type="primary" v-throttle:2000="submitForm">提交</el-button>
-        <el-button @click="resetForm">重置</el-button>
-        <el-button @click="goBack">返回</el-button>
-      </el-form-item>
+        <el-alert v-if="accessDenied" :title="accessDeniedMessage" type="error" show-icon :closable="false" />
+        <div v-else-if="!accessChecked" v-loading="true" class="project-form__loading" />
+        <el-form v-else ref="projectFormRef" :model="projectForm" :rules="rules" label-width="120px">
+          <el-form-item label="项目名称" prop="name">
+            <el-input v-model="projectForm.name"></el-input>
+          </el-form-item>
+          <el-form-item label="开始日期" prop="startDate">
+            <el-date-picker
+              v-model="projectForm.startDate"
+              type="date"
+              placeholder="选择日期"
+              format="YYYY-MM-DD"
+              value-format="YYYY-MM-DD"
+            ></el-date-picker>
+          </el-form-item>
+          <el-form-item label="结束日期" prop="endDate">
+            <el-date-picker
+              v-model="projectForm.endDate"
+              type="date"
+              placeholder="选择日期"
+              format="YYYY-MM-DD"
+              value-format="YYYY-MM-DD"
+            ></el-date-picker>
+          </el-form-item>
+          <el-form-item label="项目经理" prop="managerId">
+            <PersonnelSelector
+              v-model="projectForm.managerId"
+              :multiple="false"
+              placeholder="请选择项目经理"
+              :show-search="false"
+              :show-status-filter="false"
+              :show-employee-number="false"
+              :show-department="true"
+              :include-statuses="['ACTIVE', 'PROBATION']"
+              :filterable="true"
+              @change="handleManagerChange"
+            />
+          </el-form-item>
+          <el-form-item label="项目成员" prop="memberIds">
+            <PersonnelSelector
+              v-model="projectForm.memberIds"
+              :multiple="true"
+              placeholder="请选择项目成员"
+              :disabled="isClosedProject"
+              :show-search="false"
+              :show-status-filter="false"
+              :show-employee-number="false"
+              :show-department="true"
+              :show-selected-info="true"
+              :include-statuses="['ACTIVE', 'PROBATION']"
+              :filterable="true"
+              :collapse-tags="true"
+              :collapse-tags-tooltip="true"
+              @change="handleMembersChange"
+            />
+          </el-form-item>
+          <el-form-item label="项目描述" prop="description">
+            <el-input v-model="projectForm.description" type="textarea" rows="4"></el-input>
+          </el-form-item>
+          <el-form-item label="项目状态" prop="status">
+            <el-select v-model="projectForm.status" placeholder="请选择项目状态">
+              <el-option label="规划中" :value="'PLANNING'"></el-option>
+              <el-option label="进行中" :value="'IN_PROGRESS'"></el-option>
+              <el-option label="需求阶段" :value="'REQUIREMENT'"></el-option>
+              <el-option label="设计阶段" :value="'DESIGN'"></el-option>
+              <el-option label="开发阶段" :value="'DEVELOPMENT'"></el-option>
+              <el-option label="终验阶段" :value="'ACCEPTANCE'"></el-option>
+              <el-option label="正常结项" :value="'COMPLETED'"></el-option>
+              <el-option label="已取消" :value="'CANCELLED'"></el-option>
+              <el-option label="中途关闭" :value="'CLOSED'"></el-option>
+            </el-select>
+          </el-form-item>
+          <el-form-item label="优先级" prop="priority">
+            <el-input v-model="projectForm.priority"></el-input>
+          </el-form-item>
+          <el-form-item label="项目类型" prop="type">
+            <el-input v-model="projectForm.type"></el-input>
+          </el-form-item>
+          <el-form-item v-if="canEditTotalBudget" label="项目总预算" prop="totalBudget">
+            <el-input-number
+              v-model="projectForm.totalBudget"
+              :min="0"
+              :precision="2"
+              :controls="false"
+              placeholder="请输入项目总预算"
+              style="width: 240px"
+            />
+          </el-form-item>
+          <el-form-item>
+            <el-button v-throttle:2000="submitForm" type="primary">提交</el-button>
+            <el-button @click="resetForm">重置</el-button>
+            <el-button @click="goBack">返回</el-button>
+          </el-form-item>
         </el-form>
       </div>
     </div>
@@ -105,11 +107,20 @@ import api from '../utils/axios.js'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import PersonnelSelector from '../components/PersonnelSelector.vue'
+import { useUserStore } from '../stores/user'
+import {
+  canCreateProject as canUserCreateProject,
+  canManageProject as canUserManageProject
+} from '@/utils/projectAccess'
 
 const route = useRoute()
 const router = useRouter()
+const userStore = useUserStore()
 const projectFormRef = ref(null)
 const initialTotalBudget = ref(null)
+const accessDenied = ref(!route.params.id && !canUserCreateProject(userStore.user))
+const accessDeniedMessage = ref(route.params.id ? '您没有权限编辑该项目' : '您没有权限创建项目')
+const accessChecked = ref(!route.params.id)
 
 const projectForm = ref({
   id: null,
@@ -124,10 +135,6 @@ const projectForm = ref({
   type: '0', // 默认类型
   totalBudget: null,
   isFormal: false
-})
-
-const formTitle = computed(() => {
-  return route.params.id ? '编辑项目' : '创建项目'
 })
 
 // 终态项目不允许再调整人员
@@ -152,6 +159,11 @@ const fetchProject = async (id) => {
   try {
     const response = await api.get(`/api/projects/${id}`)
     const data = response.data
+    if (!canUserManageProject(userStore.user, data)) {
+      accessDenied.value = true
+      accessChecked.value = true
+      return
+    }
     projectForm.value.id = data.id
     projectForm.value.name = data.name
     projectForm.value.description = data.description
@@ -165,7 +177,11 @@ const fetchProject = async (id) => {
     projectForm.value.totalBudget = data.totalBudget ?? null
     projectForm.value.isFormal = data.isFormal === true
     initialTotalBudget.value = data.totalBudget ?? null
+    accessChecked.value = true
   } catch (error) {
+    accessDeniedMessage.value = '获取项目详情失败，无法确认编辑权限'
+    accessDenied.value = true
+    accessChecked.value = true
     ElMessage.error('获取项目详情失败: ' + error.message)
   }
 }
@@ -279,6 +295,10 @@ onMounted(() => {
 }
 
 /* 响应式设计 */
+.project-form__loading {
+  min-height: 240px;
+}
+
 @media (max-width: 768px) {
   .project-form-content {
     margin: 0;

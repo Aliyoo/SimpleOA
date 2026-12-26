@@ -50,14 +50,16 @@ describe('P1-D project center and task management restoration', () => {
     expect(detailSource).toContain('value.match(/^(\\d{4}-\\d{2}-\\d{2})/)')
   })
 
-  it('implements the project center with real modules and no fake contract entry', () => {
+  it('implements the project center with real modules and embedded contract management', () => {
     expect(detailSource).toContain('<TaskManager :project="project" />')
+    expect(detailSource).toContain('<ProjectContractManager :project="project" />')
     expect(detailSource).toContain('项目成员')
     expect(detailSource).toContain('预算管理')
     expect(detailSource).toContain('工时管理')
     expect(detailSource).toContain('报销管理')
     expect(detailSource).toContain('回款管理')
-    expect(detailSource).toContain('待 P2 实现')
+    expect(detailSource).toContain('合同维护')
+    expect(detailSource).not.toContain('待 P2 实现')
     expect(detailSource).not.toContain("router.push({ name: 'Contract")
   })
 

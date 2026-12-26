@@ -21,6 +21,7 @@ describe('project lifecycle actions', () => {
   it('hides lifecycle actions for final statuses and requires project management', () => {
     expect(source).toContain("['COMPLETED', 'CLOSED', 'CANCELLED'].includes(project.status)")
     expect(source).toContain('canManageProject(project) && !isLifecycleFinal(project)')
-    expect(source).toContain('project.manager?.id === currentUserId || project.createdBy === currentUserId')
+    expect(source).toContain('canManageProject as canUserManageProject')
+    expect(source).toContain('canUserManageProject(userStore.user, project)')
   })
 })

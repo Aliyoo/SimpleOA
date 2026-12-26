@@ -70,18 +70,21 @@
               <div class="project-detail__module-title">{{ entry.title }}</div>
               <p class="project-detail__module-description">{{ entry.description }}</p>
               <el-button
-                v-if="entry.routeName"
+                v-if="entry.routeName || entry.anchor"
                 size="small"
                 type="primary"
                 plain
                 :disabled="!canOpenEntry(entry)"
                 @click="openEntry(entry)"
               >
-                前往{{ entry.title }}
+                {{ entry.actionLabel || `前往${entry.title}` }}
               </el-button>
-              <el-tag v-else type="info" size="small">待 P2 实现</el-tag>
             </el-card>
           </div>
+        </section>
+
+        <section v-if="canViewContracts" ref="contractSectionRef" class="project-detail__section oa-table-card">
+          <ProjectContractManager :project="project" />
         </section>
 
         <section class="project-detail__section oa-table-card">
@@ -99,6 +102,8 @@ import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import api from '../utils/axios'
 import TaskManager from '@/components/TaskManager.vue'
+import ProjectContractManager from '@/components/ProjectContractManager.vue'
+import { canViewProjectFinancials } from '@/utils/projectFinancials'
 import { useUserStore } from '../stores/user'
 
 const route = useRoute()
@@ -106,6 +111,7 @@ const router = useRouter()
 const userStore = useUserStore()
 const project = ref(null)
 const loading = ref(false)
+const contractSectionRef = ref(null)
 
 const descriptionColumns = computed(() => (window.innerWidth < 768 ? 1 : 2))
 const members = computed(() => project.value?.members || [])
@@ -127,39 +133,50 @@ const canManageProject = computed(() => {
   return hasAdminRole() || project.value.manager?.id === currentUserId || project.value.createdBy === currentUserId
 })
 
-const moduleEntries = [
-  {
-    title: '预算管理',
-    description: '进入预算模块后选择本项目，查看和维护预算信息。',
-    routeName: 'BudgetManagement',
-    permission: 'budget:view'
-  },
-  {
-    title: '工时管理',
-    description: '进入工时模块后选择本项目，登记或查看工时记录。',
-    routeName: 'TimeManagement',
-    permission: 'time:view'
-  },
-  {
-    title: '报销管理',
-    description: '进入报销模块后选择本项目，发起或查看相关报销。',
-    routeName: 'Reimbursement',
-    permission: 'reimbursement:view'
-  },
-  {
-    title: '回款管理',
-    description: '进入回款模块查看回款与收款记录；合同级联动待 P2 统一。',
-    routeName: 'PaymentManagement',
-    permission: 'payment:view'
-  },
-  {
-    title: '合同维护',
-    description: '项目合同与付款条件将在 P2 合同回款领域统一后开放。'
-  }
-]
+const canViewContracts = computed(() => canViewProjectFinancials(userStore.user, project.value))
+
+const moduleEntries = computed(() =>
+  [
+    {
+      title: '预算管理',
+      description: '进入预算模块后选择本项目，查看和维护预算信息。',
+      routeName: 'BudgetManagement',
+      permission: 'budget:view'
+    },
+    {
+      title: '工时管理',
+      description: '进入工时模块后选择本项目，登记或查看工时记录。',
+      routeName: 'TimeManagement',
+      permission: 'time:view'
+    },
+    {
+      title: '报销管理',
+      description: '进入报销模块后选择本项目，发起或查看相关报销。',
+      routeName: 'Reimbursement',
+      permission: 'reimbursement:view'
+    },
+    {
+      title: '回款管理',
+      description: '进入回款模块查看回款与收款记录；合同级联动待 P2 统一。',
+      routeName: 'PaymentManagement',
+      permission: 'payment:view'
+    },
+    {
+      title: '合同维护',
+      description: '查看项目合同、验收节点与付款条件；财务或管理员可维护。',
+      anchor: 'contracts',
+      actionLabel: '查看合同',
+      requiresFinancialView: true
+    }
+  ].filter((entry) => !entry.requiresFinancialView || canViewContracts.value)
+)
 
 const canOpenEntry = (entry) => !entry.permission || userStore.hasPermission(entry.permission)
 const openEntry = (entry) => {
+  if (entry.anchor === 'contracts') {
+    contractSectionRef.value?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    return
+  }
   if (entry.routeName && canOpenEntry(entry)) {
     router.push({ name: entry.routeName })
   }

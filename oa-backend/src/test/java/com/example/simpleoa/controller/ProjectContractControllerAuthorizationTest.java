@@ -14,9 +14,11 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 
+import jakarta.persistence.EntityNotFoundException;
 import java.util.Arrays;
 import java.util.Set;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -126,6 +128,27 @@ class ProjectContractControllerAuthorizationTest {
         controller.getContractById(11L);
 
         verify(contractService).getContractById(11L);
+    }
+
+    @Test
+    void unauthorizedContractDetailUsesSameNotFoundAsMissingContract() {
+        User manager = user(42L);
+        User member = user(99L);
+        Project project = projectManagedBy(manager);
+        ProjectContractResponseDTO contract = new ProjectContractResponseDTO();
+        contract.setId(11L);
+        contract.setProjectId(project.getId());
+        authenticate(member);
+        when(contractService.getContractById(11L)).thenReturn(contract);
+        when(contractService.getContractById(12L)).thenThrow(new EntityNotFoundException("Project contract not found"));
+        when(projectService.getProjectById(7L)).thenReturn(project);
+
+        EntityNotFoundException missing = assertThrows(EntityNotFoundException.class,
+                () -> controller.getContractById(12L));
+        EntityNotFoundException denied = assertThrows(EntityNotFoundException.class,
+                () -> controller.getContractById(11L));
+
+        assertEquals(missing.getMessage(), denied.getMessage());
     }
 
     @Test

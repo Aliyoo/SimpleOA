@@ -55,7 +55,9 @@ public class ProjectContractController {
     public ProjectContractResponseDTO getContractById(@PathVariable Long id) {
         ProjectContractResponseDTO contract = contractService.getContractById(id);
         Project project = requireProject(contract.getProjectId());
-        requireFinancialRead(project);
+        if (!permissionEvaluator.canViewProjectFinancials(getCurrentUser(), project)) {
+            throw new EntityNotFoundException("Project contract not found");
+        }
         return contract;
     }
 

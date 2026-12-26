@@ -67,6 +67,7 @@ class ProjectContractRepositoryTest {
         assertEquals(Integer.valueOf(1), found.getPaymentTerms().get(0).getTermOrder());
         assertNotNull(found.getPaymentTerms().get(0).getPlannedDate());
         assertEquals(1, contractRepository.findByProjectIdOrderByCreateTimeDescIdDesc(project.getId()).size());
+        assertEquals(1, contractRepository.countByProjectId(project.getId()));
         assertEquals(saved.getId(), contractRepository.findByIdForUpdate(saved.getId()).orElseThrow().getId());
     }
 

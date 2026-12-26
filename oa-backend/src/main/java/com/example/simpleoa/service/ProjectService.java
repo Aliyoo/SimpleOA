@@ -6,6 +6,7 @@ import com.example.simpleoa.model.Project;
 import com.example.simpleoa.model.ProjectStatus;
 import com.example.simpleoa.model.Task;
 import com.example.simpleoa.model.User;
+import com.example.simpleoa.repository.ProjectContractRepository;
 import com.example.simpleoa.repository.ProjectRepository;
 import com.example.simpleoa.repository.UserRepository;
 import org.slf4j.Logger;
@@ -29,16 +30,19 @@ public class ProjectService {
     private final UserRepository userRepository;
     private final WorkTimeService workTimeService;
     private final ProjectMemberHistoryService memberHistoryService;
+    private final ProjectContractRepository contractRepository;
 
     @Autowired
-    public ProjectService(ProjectRepository projectRepository, 
-                          UserRepository userRepository, 
+    public ProjectService(ProjectRepository projectRepository,
+                          UserRepository userRepository,
                           @org.springframework.context.annotation.Lazy WorkTimeService workTimeService,
-                          @org.springframework.context.annotation.Lazy ProjectMemberHistoryService memberHistoryService) {
+                          @org.springframework.context.annotation.Lazy ProjectMemberHistoryService memberHistoryService,
+                          ProjectContractRepository contractRepository) {
         this.projectRepository = projectRepository;
         this.userRepository = userRepository;
         this.workTimeService = workTimeService;
         this.memberHistoryService = memberHistoryService;
+        this.contractRepository = contractRepository;
     }
 
     @Transactional
@@ -311,6 +315,15 @@ public class ProjectService {
             if (totalHours != null && totalHours > 0) {
                 logger.warn("项目 {} 已有 {} 工时记录，执行软删除", id, totalHours);
                 // 软删除：标记项目为已取消状态
+                project.setStatus(ProjectStatus.CANCELLED);
+                projectRepository.save(project);
+                return;
+            }
+
+            // 合同属于财务事实数据；已有合同的项目不能物理删除
+            long contractCount = contractRepository.countByProjectId(id);
+            if (contractCount > 0) {
+                logger.warn("项目 {} 已有 {} 个合同，执行软删除", id, contractCount);
                 project.setStatus(ProjectStatus.CANCELLED);
                 projectRepository.save(project);
                 return;

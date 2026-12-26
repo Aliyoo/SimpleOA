@@ -17,6 +17,8 @@ public interface ProjectContractRepository extends JpaRepository<ProjectContract
     @EntityGraph(attributePaths = {"project", "paymentTerms", "createdBy"})
     List<ProjectContract> findByProjectIdOrderByCreateTimeDescIdDesc(Long projectId);
 
+    long countByProjectId(Long projectId);
+
     @EntityGraph(attributePaths = {"project", "project.manager", "paymentTerms", "createdBy"})
     Optional<ProjectContract> findById(Long id);
 

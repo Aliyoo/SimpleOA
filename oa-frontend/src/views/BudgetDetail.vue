@@ -12,6 +12,22 @@
           <el-button v-if="budget.project?.id" type="primary" plain @click="goProjectReport">
             查看人力与报销报表
           </el-button>
+          <el-button
+            v-if="budget.id && canSubmitInitialApproval"
+            type="success"
+            plain
+            @click="handleSubmitApproval('INITIAL')"
+          >
+            提交预算审核
+          </el-button>
+          <el-button
+            v-if="budget.id && budget.approvalStatus === 'APPROVED'"
+            type="warning"
+            plain
+            @click="handleSubmitApproval('CHANGE')"
+          >
+            发起变更审核
+          </el-button>
           <el-button @click="handleEdit">编辑预算</el-button>
           <el-button type="danger" @click="handleDelete">删除预算</el-button>
         </div>
@@ -26,9 +42,15 @@
         <div class="info-card oa-section-card">
           <div class="oa-section-header">
             <h3 class="oa-section-title">基本信息</h3>
-            <el-tag :type="getBudgetStatusType(budget.status)">
-              {{ getBudgetStatusText(budget.status) }}
-            </el-tag>
+            <div class="detail-tags">
+              <el-tag size="small" type="info">v{{ budget.version || 1 }}</el-tag>
+              <el-tag :type="getApprovalStatusType(budget.approvalStatus)" size="small">
+                {{ getApprovalStatusText(budget.approvalStatus) }}
+              </el-tag>
+              <el-tag :type="getBudgetStatusType(budget.status)">
+                {{ getBudgetStatusText(budget.status) }}
+              </el-tag>
+            </div>
           </div>
 
           <el-row :gutter="20">
@@ -265,6 +287,42 @@
             </template>
           </BaseTable>
         </el-card>
+
+        <!-- 版本变更留痕 -->
+        <el-card class="revisions-card">
+          <template #header>
+            <div class="card-header">
+              <span>版本变更留痕</span>
+              <span class="synergy-label">当前版本 v{{ budget.version || 1 }}</span>
+            </div>
+          </template>
+          <el-table :data="budgetRevisions" size="small" empty-text="暂无审批版本记录">
+            <el-table-column label="版本" width="80">
+              <template #default="{ row }">v{{ row.version }}</template>
+            </el-table-column>
+            <el-table-column label="类型" width="100">
+              <template #default="{ row }">
+                <el-tag :type="row.changeType === 'CHANGE' ? 'warning' : 'primary'" size="small">
+                  {{ row.changeType === 'CHANGE' ? '预算变更' : '初次立项' }}
+                </el-tag>
+              </template>
+            </el-table-column>
+            <el-table-column label="原预算额" width="130" align="right">
+              <template #default="{ row }">
+                {{ row.previousTotalAmount != null ? formatCurrency(row.previousTotalAmount) : '-' }}
+              </template>
+            </el-table-column>
+            <el-table-column label="本次总额" width="130" align="right">
+              <template #default="{ row }">{{ formatCurrency(row.totalAmount) }}</template>
+            </el-table-column>
+            <el-table-column prop="changeReason" label="提交/变更说明" min-width="180" show-overflow-tooltip>
+              <template #default="{ row }">{{ row.changeReason || '-' }}</template>
+            </el-table-column>
+            <el-table-column label="提交时间" width="170">
+              <template #default="{ row }">{{ formatDateTime(row.createTime) }}</template>
+            </el-table-column>
+          </el-table>
+        </el-card>
       </div>
 
       <div v-else class="no-data">
@@ -431,6 +489,7 @@ const budget = ref({})
 const budgetItems = ref([])
 const budgetExpenses = ref([])
 const budgetAlerts = ref([])
+const budgetRevisions = ref([])
 
 const projectRef = reactive({
   totalHours: null,
@@ -536,6 +595,9 @@ const alertColumns = [
 ]
 
 const budgetId = computed(() => route.params.id)
+const canSubmitInitialApproval = computed(
+  () => budget.value?.approvalStatus === 'DRAFT' || budget.value?.approvalStatus === 'REJECTED'
+)
 
 const loadProjectSynergyReference = async (project) => {
   projectRef.totalHours = null
@@ -588,6 +650,14 @@ const loadBudgetDetail = async () => {
     budgetItems.value = itemsResponse.data
     budgetExpenses.value = expensesResponse.data
     budgetAlerts.value = alertsResponse.data
+    api
+      .get(`/api/budgets/${budgetId.value}/revisions`)
+      .then((res) => {
+        budgetRevisions.value = Array.isArray(res.data) ? res.data : []
+      })
+      .catch(() => {
+        budgetRevisions.value = []
+      })
     loadProjectSynergyReference(budget.value?.project)
   } catch (error) {
     ElMessage.error('加载预算详情失败')
@@ -603,6 +673,26 @@ const handleBack = () => {
 
 const handleEdit = () => {
   router.push({ name: 'BudgetEdit', params: { id: budgetId.value } })
+}
+
+const handleSubmitApproval = async (changeType) => {
+  try {
+    const label = changeType === 'CHANGE' ? '发起预算变更审核' : '提交预算审核'
+    const { value: reason } = await ElMessageBox.prompt('请输入审核说明（可选）', label, {
+      confirmButtonText: '提交审核',
+      cancelButtonText: '取消',
+      inputPlaceholder: '请输入提交或变更原因'
+    })
+    await api.post(`/api/budgets/${budgetId.value}/submit-approval`, {
+      changeType,
+      reason: reason || ''
+    })
+    ElMessage.success('已提交至项目总监审核')
+    await loadBudgetDetail()
+  } catch (error) {
+    if (error === 'cancel') return
+    ElMessage.error('提交审核失败: ' + (error.response?.data?.message || error.message))
+  }
 }
 
 const goProjectReport = () => {
@@ -861,6 +951,28 @@ const getBudgetStatusType = (status) => {
 
 const getBudgetStatusText = (status) => status || '未知状态'
 
+const getApprovalStatusType = (status) => {
+  const statusMap = {
+    DRAFT: 'info',
+    PENDING_DIRECTOR_APPROVAL: 'warning',
+    PENDING_VP_APPROVAL: 'warning',
+    APPROVED: 'success',
+    REJECTED: 'danger'
+  }
+  return statusMap[status] || 'success'
+}
+
+const getApprovalStatusText = (status) => {
+  const statusMap = {
+    DRAFT: '草稿待提交',
+    PENDING_DIRECTOR_APPROVAL: '待总监审核',
+    PENDING_VP_APPROVAL: '待副总审核',
+    APPROVED: '审批通过',
+    REJECTED: '已拒绝'
+  }
+  return statusMap[status] || '审批通过'
+}
+
 const getProgressStatus = (target) => {
   const percentage = calculateUsagePercentage(target)
   if (percentage >= 90) return 'exception'
@@ -935,6 +1047,12 @@ onMounted(() => {
   display: flex;
   justify-content: space-between;
   align-items: center;
+}
+
+.detail-tags {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 
 .info-card .info-item {

@@ -7,8 +7,11 @@ import com.example.simpleoa.dto.PagedResponse;
 import com.example.simpleoa.model.*;
 import com.example.simpleoa.repository.*;
 import com.example.simpleoa.service.BudgetService;
+import com.example.simpleoa.service.UserRoleUtils;
 import jakarta.persistence.EntityNotFoundException;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -19,7 +22,9 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 
 @Service
 public class BudgetServiceImpl implements BudgetService {
@@ -30,6 +35,17 @@ public class BudgetServiceImpl implements BudgetService {
     private final BudgetAlertRepository budgetAlertRepository;
     private final ProjectRepository projectRepository;
     private final UserRepository userRepository;
+
+    @Autowired
+    @Lazy
+    private ApprovalFlowRepository approvalFlowRepository;
+
+    @Autowired
+    @Lazy
+    private BudgetRevisionRepository budgetRevisionRepository;
+
+    @Value("${oa.budget.approval.enabled:false}")
+    private boolean budgetApprovalEnabled;
 
     @Autowired
     public BudgetServiceImpl(
@@ -72,6 +88,12 @@ public class BudgetServiceImpl implements BudgetService {
         if (budget.getStatus() == null) {
             budget.setStatus("活跃");
         }
+        if (budget.getVersion() == null || budget.getVersion() < 1) {
+            budget.setVersion(1);
+        }
+        if (budget.getApprovalStatus() == null || budget.getApprovalStatus().isBlank()) {
+            budget.setApprovalStatus(budgetApprovalEnabled ? "DRAFT" : "APPROVED");
+        }
         
         if (budget.getCreateTime() == null) {
             budget.setCreateTime(new Date());
@@ -104,6 +126,8 @@ public class BudgetServiceImpl implements BudgetService {
             budget.setUsedAmount(0.0);
             budget.setRemainingAmount(item.getTotalAmount());
             budget.setStatus("ACTIVE");
+            budget.setVersion(1);
+            budget.setApprovalStatus(budgetApprovalEnabled ? "DRAFT" : "APPROVED");
             budget.setCreatedBy(currentUser);
             budget.setCreateTime(new Date());
             budget.setLastUpdateTime(new Date());
@@ -126,6 +150,11 @@ public class BudgetServiceImpl implements BudgetService {
             existingBudget.setProject(project);
         }
         
+        Double previousTotalAmount = existingBudget.getTotalAmount();
+        String previousApprovalStatus = existingBudget.getApprovalStatus();
+        boolean amountChanged = budget.getTotalAmount() != null
+                && !Objects.equals(previousTotalAmount, budget.getTotalAmount());
+
         existingBudget.setName(budget.getName());
         existingBudget.setTotalAmount(budget.getTotalAmount());
         existingBudget.setStartDate(budget.getStartDate());
@@ -138,6 +167,13 @@ public class BudgetServiceImpl implements BudgetService {
             existingBudget.setRemainingAmount(existingBudget.getTotalAmount() - existingBudget.getUsedAmount());
         } else {
             existingBudget.setRemainingAmount(existingBudget.getTotalAmount());
+        }
+
+        if (amountChanged && budgetApprovalEnabled && "APPROVED".equalsIgnoreCase(previousApprovalStatus)) {
+            int nextVersion = (existingBudget.getVersion() != null ? existingBudget.getVersion() : 1) + 1;
+            existingBudget.setVersion(nextVersion);
+            existingBudget.setApprovalStatus("DRAFT");
+            recordRevisionSnapshot(existingBudget, nextVersion, "CHANGE", previousTotalAmount, "预算金额变更待重新审核", null);
         }
         
         existingBudget.setLastUpdateTime(new Date());
@@ -162,9 +198,150 @@ public class BudgetServiceImpl implements BudgetService {
         // 删除相关的预算预警
         List<BudgetAlert> budgetAlerts = budgetAlertRepository.findByBudgetId(id);
         budgetAlertRepository.deleteAll(budgetAlerts);
+
+        // 删除相关的版本快照与审批记录
+        if (budgetRevisionRepository != null) {
+            budgetRevisionRepository.deleteByBudgetId(id);
+        }
+        if (approvalFlowRepository != null) {
+            approvalFlowRepository.deleteByBudgetId(id);
+        }
         
         // 删除预算
         budgetRepository.delete(budget);
+    }
+
+    @Override
+    @Transactional
+    public Budget submitBudgetForApproval(Long budgetId, String changeType, String reason, User submitter) {
+        Budget budget = budgetRepository.findByIdForUpdate(budgetId)
+                .orElseThrow(() -> new EntityNotFoundException("Budget not found"));
+
+        String currentApprovalStatus = budget.getApprovalStatus();
+        if ("PENDING_DIRECTOR_APPROVAL".equalsIgnoreCase(currentApprovalStatus)
+                || "PENDING_VP_APPROVAL".equalsIgnoreCase(currentApprovalStatus)) {
+            throw new IllegalStateException("预算正在审批中，请勿重复提交");
+        }
+
+        int currentVersion = budget.getVersion() != null && budget.getVersion() > 0 ? budget.getVersion() : 1;
+        boolean isChange = "CHANGE".equalsIgnoreCase(changeType)
+                || "APPROVED".equalsIgnoreCase(currentApprovalStatus)
+                || currentVersion > 1;
+        String normalizedType = isChange ? "CHANGE" : "INITIAL";
+        String requestType = isChange ? "BUDGET_CHANGE" : "BUDGET_APPROVAL";
+        int targetVersion = isChange ? currentVersion + 1 : currentVersion;
+
+        String trimmedReason = reason != null && !reason.isBlank() ? reason.trim() : null;
+        if (trimmedReason != null && trimmedReason.length() > 500) {
+            throw new IllegalArgumentException("审批说明不能超过500个字符");
+        }
+
+        User director = findFirstApproverByRoles(submitter != null ? submitter.getId() : null, "ROLE_MANAGER", "ROLE_ADMIN");
+        if (director == null) {
+            throw new IllegalStateException("未找到项目总监审批人");
+        }
+
+        budget.setVersion(targetVersion);
+        budget.setApprovalStatus("PENDING_DIRECTOR_APPROVAL");
+        budget.setLastApprovalComment(null);
+        budget.setLastUpdateTime(new Date());
+        Budget savedBudget = budgetRepository.save(budget);
+
+        Double previousTotalAmount = resolvePreviousTotalAmount(budgetId);
+        recordRevisionSnapshot(savedBudget, targetVersion, normalizedType, previousTotalAmount, trimmedReason, submitter);
+
+        if (approvalFlowRepository != null) {
+            ApprovalFlow flow = new ApprovalFlow();
+            flow.setBudget(savedBudget);
+            flow.setApprover(director);
+            flow.setRequestType(requestType);
+            flow.setStatus("PENDING");
+            flow.setComment(trimmedReason);
+            flow.setCreateTime(new Date());
+            approvalFlowRepository.save(flow);
+        }
+
+        return savedBudget;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<BudgetRevision> getBudgetRevisions(Long budgetId) {
+        if (budgetRevisionRepository == null) {
+            return List.of();
+        }
+        return budgetRevisionRepository.findByBudgetIdOrderByVersionDescIdDesc(budgetId);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<ApprovalFlow> getBudgetApprovals(Long budgetId) {
+        if (approvalFlowRepository == null) {
+            return List.of();
+        }
+        return approvalFlowRepository.findByBudgetIdOrderByCreateTimeDescIdDesc(budgetId);
+    }
+
+    @Override
+    public boolean isBudgetApprovalEnabled() {
+        return budgetApprovalEnabled;
+    }
+
+    private void recordRevisionSnapshot(Budget budget, int version, String changeType,
+                                        Double previousTotalAmount, String reason, User submitter) {
+        if (budgetRevisionRepository == null) {
+            return;
+        }
+        BudgetRevision revision = new BudgetRevision();
+        revision.setBudget(budget);
+        revision.setVersion(version);
+        revision.setChangeType(changeType);
+        revision.setBudgetName(budget.getName());
+        revision.setTotalAmount(budget.getTotalAmount() != null ? budget.getTotalAmount() : 0.0);
+        revision.setPreviousTotalAmount(previousTotalAmount);
+        revision.setStatusSnapshot(budget.getStatus());
+        revision.setChangeReason(reason);
+        revision.setSubmittedBy(submitter);
+        revision.setCreateTime(new Date());
+        budgetRevisionRepository.save(revision);
+    }
+
+    private Double resolvePreviousTotalAmount(Long budgetId) {
+        if (budgetRevisionRepository == null) {
+            return null;
+        }
+        List<BudgetRevision> existing = budgetRevisionRepository.findByBudgetIdOrderByVersionDescIdDesc(budgetId);
+        return existing != null && !existing.isEmpty() ? existing.get(0).getTotalAmount() : null;
+    }
+
+    private User findFirstApproverByRoles(Long excludeUserId, String... preferredRoles) {
+        List<User> allUsers = userRepository.findAll();
+        if (allUsers == null || allUsers.isEmpty()) {
+            return null;
+        }
+        for (String role : preferredRoles) {
+            String normalizedRole = role.toUpperCase(Locale.ROOT);
+            for (User candidate : allUsers) {
+                if (candidate == null || Integer.valueOf(0).equals(candidate.getEnabled())) {
+                    continue;
+                }
+                if (excludeUserId != null && Objects.equals(candidate.getId(), excludeUserId)) {
+                    continue;
+                }
+                if (UserRoleUtils.hasAnyRole(candidate, normalizedRole)) {
+                    return candidate;
+                }
+            }
+            for (User candidate : allUsers) {
+                if (candidate == null || Integer.valueOf(0).equals(candidate.getEnabled())) {
+                    continue;
+                }
+                if (UserRoleUtils.hasAnyRole(candidate, normalizedRole)) {
+                    return candidate;
+                }
+            }
+        }
+        return null;
     }
 
     @Override

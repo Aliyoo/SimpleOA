@@ -31,7 +31,11 @@ public class ApprovalFlow {
     @ManyToOne
     private ReimbursementRequest reimbursementRequest;
 
-    private String requestType; // WORKTIME, LEAVE, BUSINESS_TRIP, REIMBURSEMENT
+    @ManyToOne
+    @JoinColumn(name = "budget_id")
+    private Budget budget;
+
+    private String requestType; // WORKTIME, LEAVE, BUSINESS_TRIP, REIMBURSEMENT, BUDGET_APPROVAL, BUDGET_CHANGE
 
     private String status;
     private String comment;

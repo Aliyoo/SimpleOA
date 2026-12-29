@@ -33,6 +33,19 @@ public class ApprovalListItemDTO {
     private final LeaveRequestItem leaveRequest;
     private final BusinessTripRequestItem businessTripRequest;
     private final ReimbursementRequestItem reimbursementRequest;
+    private final BudgetApprovalItem budget;
+
+    /**
+     * 按嵌套结构组装的构造函数（保留 11 参兼容）。
+     */
+    public ApprovalListItemDTO(Long id, String requestType, String status, String comment,
+                               Date createTime, Date updateTime, Date approvalTime,
+                               WorkTimeRecordItem workTimeRecord, LeaveRequestItem leaveRequest,
+                               BusinessTripRequestItem businessTripRequest,
+                               ReimbursementRequestItem reimbursementRequest) {
+        this(id, requestType, status, comment, createTime, updateTime, approvalTime,
+                workTimeRecord, leaveRequest, businessTripRequest, reimbursementRequest, null);
+    }
 
     /**
      * 按嵌套结构组装的构造函数。
@@ -41,7 +54,8 @@ public class ApprovalListItemDTO {
                                Date createTime, Date updateTime, Date approvalTime,
                                WorkTimeRecordItem workTimeRecord, LeaveRequestItem leaveRequest,
                                BusinessTripRequestItem businessTripRequest,
-                               ReimbursementRequestItem reimbursementRequest) {
+                               ReimbursementRequestItem reimbursementRequest,
+                               BudgetApprovalItem budget) {
         this.id = id;
         this.requestType = requestType;
         this.status = status;
@@ -53,6 +67,7 @@ public class ApprovalListItemDTO {
         this.leaveRequest = leaveRequest;
         this.businessTripRequest = businessTripRequest;
         this.reimbursementRequest = reimbursementRequest;
+        this.budget = budget;
     }
 
     /**
@@ -76,7 +91,10 @@ public class ApprovalListItemDTO {
                                Long btrApplicantId, String btrApplicantRealName, String btrApplicantUsername,
                                Long rrId, String rrTitle, BigDecimal rrTotalAmount, ReimbursementStatus rrStatus,
                                Long rrApplicantId, String rrApplicantRealName, String rrApplicantUsername,
-                               Long rrProjectId, String rrProjectName) {
+                               Long rrProjectId, String rrProjectName,
+                               Long bId, String bName, Double bTotalAmount, String bApprovalStatus, Integer bVersion,
+                               Long bCreatorId, String bCreatorRealName, String bCreatorUsername,
+                               Long bProjectId, String bProjectName) {
         this(id, requestType, status, comment, createTime, updateTime, approvalTime,
                 wtrId == null ? null : new WorkTimeRecordItem(wtrId, wtrDate, wtrHours,
                         wtrWorkType, wtrDescription,
@@ -91,7 +109,10 @@ public class ApprovalListItemDTO {
                         userItem(btrApplicantId, btrApplicantRealName, btrApplicantUsername)),
                 rrId == null ? null : new ReimbursementRequestItem(rrId, rrTitle, rrTotalAmount, rrStatus,
                         userItem(rrApplicantId, rrApplicantRealName, rrApplicantUsername),
-                        projectItem(rrProjectId, rrProjectName)));
+                        projectItem(rrProjectId, rrProjectName)),
+                bId == null ? null : new BudgetApprovalItem(bId, bName, bTotalAmount, bApprovalStatus, bVersion,
+                        userItem(bCreatorId, bCreatorRealName, bCreatorUsername),
+                        projectItem(bProjectId, bProjectName)));
     }
 
     private static UserItem userItem(Long id, String realName, String username) {
@@ -171,6 +192,18 @@ public class ApprovalListItemDTO {
         private BigDecimal totalAmount;
         private ReimbursementStatus status;
         private UserItem applicant;
+        private ProjectItem project;
+    }
+
+    @Getter
+    @AllArgsConstructor
+    public static class BudgetApprovalItem {
+        private Long id;
+        private String name;
+        private Double totalAmount;
+        private String approvalStatus;
+        private Integer version;
+        private UserItem createdBy;
         private ProjectItem project;
     }
 }

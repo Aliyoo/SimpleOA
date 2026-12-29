@@ -6,10 +6,12 @@ import com.example.simpleoa.dto.BulkBudgetItemDTO;
 import com.example.simpleoa.dto.BudgetExpenseRequestDTO;
 import com.example.simpleoa.dto.BudgetSearchDTO;
 import com.example.simpleoa.dto.PagedResponse;
+import com.example.simpleoa.model.ApprovalFlow;
 import com.example.simpleoa.model.Budget;
 import com.example.simpleoa.model.BudgetAlert;
 import com.example.simpleoa.model.BudgetExpense;
 import com.example.simpleoa.model.BudgetItem;
+import com.example.simpleoa.model.BudgetRevision;
 import com.example.simpleoa.model.Project;
 import com.example.simpleoa.model.User;
 import com.example.simpleoa.service.BudgetService;
@@ -216,6 +218,34 @@ public class BudgetController {
         }
         
         budgetService.deleteBudget(id);
+    }
+
+    @GetMapping("/approval-config")
+    public Map<String, Object> getBudgetApprovalConfig() {
+        return Map.of("approvalEnabled", budgetService.isBudgetApprovalEnabled());
+    }
+
+    @PostMapping("/{id}/submit-approval")
+    public Budget submitBudgetForApproval(@PathVariable Long id,
+                                          @RequestBody(required = false) Map<String, String> payload) {
+        requireBudgetWriteAccess(id, false);
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        User currentUser = auth.getPrincipal() instanceof User principalUser
+                ? principalUser
+                : (User) userService.loadUserByUsername(auth.getName());
+        String changeType = payload != null ? payload.get("changeType") : null;
+        String reason = payload != null ? payload.get("reason") : null;
+        return budgetService.submitBudgetForApproval(id, changeType, reason, currentUser);
+    }
+
+    @GetMapping("/{id}/revisions")
+    public List<BudgetRevision> getBudgetRevisions(@PathVariable Long id) {
+        return budgetService.getBudgetRevisions(id);
+    }
+
+    @GetMapping("/{id}/approvals")
+    public List<ApprovalFlow> getBudgetApprovals(@PathVariable Long id) {
+        return budgetService.getBudgetApprovals(id);
     }
 
     @GetMapping("/{id}")

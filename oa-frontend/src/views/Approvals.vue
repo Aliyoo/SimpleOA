@@ -387,6 +387,45 @@
             />
           </div>
         </el-tab-pane>
+
+        <el-tab-pane label="预算审批" name="BUDGET" lazy>
+          <div class="oa-table-card">
+            <BaseTable
+              :data="getApprovalsByType('BUDGET')"
+              :columns="budgetApprovalColumns"
+              :loading="loading"
+              :current-page="currentPage"
+              :page-size="pageSize"
+              :total="getApprovalsTotalByType('BUDGET')"
+              :show-pagination="getApprovalsTotalByType('BUDGET') > 0"
+              @size-change="handleSizeChange"
+              @current-change="handleCurrentChange"
+            >
+              <template #budgetName="{ row }">{{ row.budget?.name || '-' }}</template>
+              <template #projectName="{ row }">{{ row.budget?.project?.name || '-' }}</template>
+              <template #approvalType="{ row }">
+                <el-tag :type="row.requestType === 'BUDGET_CHANGE' ? 'warning' : 'primary'" size="small">
+                  {{ row.requestType === 'BUDGET_CHANGE' ? '预算变更' : '预算初审' }}
+                </el-tag>
+              </template>
+              <template #version="{ row }">v{{ row.budget?.version || 1 }}</template>
+              <template #totalAmount="{ row }">{{ formatMoney(row.budget?.totalAmount || 0) }}</template>
+              <template #status="{ row }">
+                <el-tag :type="getStatusType(row.status)" size="small">{{ getStatusText(row.status) }}</el-tag>
+              </template>
+              <template #createTime="{ row }">{{ formatDateTime(row.createTime) }}</template>
+              <template #action="{ row }">
+                <el-button v-if="canView(row)" size="small" @click="handleView(row)">查看</el-button>
+                <el-button v-if="row.status === 'PENDING'" size="small" type="success" @click="handleApprove(row)"
+                  >通过</el-button
+                >
+                <el-button v-if="row.status === 'PENDING'" size="small" type="danger" @click="handleReject(row)"
+                  >拒绝</el-button
+                >
+              </template>
+            </BaseTable>
+          </div>
+        </el-tab-pane>
       </el-tabs>
     </div>
 
@@ -444,6 +483,17 @@ const totalCount = ref(0)
 
 // TAB相关
 const activeTab = ref('WORKTIME')
+
+const budgetApprovalColumns = [
+  { prop: 'budgetName', label: '预算名称', minWidth: 170, slot: 'budgetName' },
+  { prop: 'projectName', label: '所属项目', minWidth: 150, slot: 'projectName' },
+  { prop: 'approvalType', label: '审批类型', width: 110, slot: 'approvalType' },
+  { prop: 'version', label: '版本', width: 75, slot: 'version' },
+  { prop: 'totalAmount', label: '预算总额', width: 130, slot: 'totalAmount' },
+  { prop: 'status', label: '状态', width: 100, slot: 'status' },
+  { prop: 'createTime', label: '提交时间', width: 170, slot: 'createTime' },
+  { prop: 'action', label: '操作', width: 210, slot: 'action' }
+]
 
 // 筛选表单
 const filterForm = ref({
@@ -643,6 +693,7 @@ const canView = (row) => {
   if (row.requestType === 'WORKTIME') return !!row.workTimeRecord
   if (row.requestType === 'LEAVE') return !!row.leaveRequest
   if (row.requestType === 'BUSINESS_TRIP') return !!row.businessTripRequest
+  if (row.requestType === 'BUDGET_APPROVAL' || row.requestType === 'BUDGET_CHANGE') return !!row.budget?.id
   return false
 }
 
@@ -673,6 +724,11 @@ const handleView = async (approval) => {
     // 工时/请假/出差详情直接展示列表行数据，不额外请求
     currentGenericDetail.value = approval
     genericDetailVisible.value = true
+  } else if (
+    (approval.requestType === 'BUDGET_APPROVAL' || approval.requestType === 'BUDGET_CHANGE') &&
+    approval.budget?.id
+  ) {
+    router.push({ name: 'BudgetDetail', params: { id: approval.budget.id } })
   } else {
     return
   }

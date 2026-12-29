@@ -71,3 +71,7 @@ oa:
     approval:
       # 是否启用请假三段式审批（项目经理 -> 软件/硬件侧领导 -> HR）；默认 false 为两段式（第一审 -> HR）
       three-stage-enabled: ${LEAVE_THREE_STAGE_ENABLED:false}
+  budget:
+    approval:
+      # 是否开启新建/修改预算强制走审批流（默认 false：存量及常规操作保持直接生效；显式提交审核随时可用）
+      enabled: ${BUDGET_APPROVAL_ENABLED:false}

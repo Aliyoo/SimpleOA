@@ -47,6 +47,15 @@ public class Budget {
     @Column
     private String status;
 
+    @Column(name = "approval_status", nullable = false, length = 50)
+    private String approvalStatus = "APPROVED";
+
+    @Column(name = "version", nullable = false)
+    private Integer version = 1;
+
+    @Column(name = "last_approval_comment", length = 500)
+    private String lastApprovalComment;
+
     @Column(columnDefinition = "TEXT")
     private String description;
 

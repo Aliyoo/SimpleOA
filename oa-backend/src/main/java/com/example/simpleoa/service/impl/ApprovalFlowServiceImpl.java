@@ -3,12 +3,14 @@ package com.example.simpleoa.service.impl;
 import com.example.simpleoa.dto.ApprovalListItemDTO;
 import com.example.simpleoa.model.*;
 import com.example.simpleoa.repository.ApprovalFlowRepository;
+import com.example.simpleoa.repository.BudgetRepository;
 import com.example.simpleoa.repository.LeaveBalanceRepository;
 import com.example.simpleoa.repository.LeaveRepository;
 import com.example.simpleoa.repository.ReimbursementRequestRepository;
 import com.example.simpleoa.repository.UserRepository;
 import com.example.simpleoa.service.ApprovalFlowService;
 import com.example.simpleoa.service.NotificationService;
+import com.example.simpleoa.service.UserRoleUtils;
 import com.example.simpleoa.service.WorkTimeService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -78,6 +80,10 @@ public class ApprovalFlowServiceImpl implements ApprovalFlowService {
     @Autowired
     @Lazy
     private WorkTimeService workTimeService;
+
+    @Autowired
+    @Lazy
+    private BudgetRepository budgetRepository;
     
     @Autowired
     @Lazy
@@ -118,6 +124,10 @@ public class ApprovalFlowServiceImpl implements ApprovalFlowService {
         if ("REIMBURSEMENT".equals(flow.getRequestType())) {
             validateReimbursementApproverAndState(flow, status);
         }
+
+        if (isBudgetApprovalType(flow.getRequestType())) {
+            validateBudgetApproverAndState(flow, status);
+        }
         
         flow.setStatus(status);
         flow.setComment(comment);
@@ -128,6 +138,10 @@ public class ApprovalFlowServiceImpl implements ApprovalFlowService {
 
         if ("LEAVE".equals(flow.getRequestType())) {
             updateLeaveState(flow, status, comment);
+        }
+
+        if (isBudgetApprovalType(flow.getRequestType())) {
+            updateBudgetApprovalState(flow, status, comment);
         }
 
         // 如果是工时审批，同步更新工时记录的状态
@@ -262,6 +276,91 @@ public class ApprovalFlowServiceImpl implements ApprovalFlowService {
                 reimbursementService == null) {
             throw new IllegalStateException("报销财务处理服务未初始化，无法完成审批");
         }
+    }
+
+    private boolean isBudgetApprovalType(String requestType) {
+        return "BUDGET_APPROVAL".equals(requestType) || "BUDGET_CHANGE".equals(requestType);
+    }
+
+    private void validateBudgetApproverAndState(ApprovalFlow flow, String status) {
+        User currentUser = getCurrentUser();
+        boolean isAssignedApprover = currentUser != null && flow.getApprover() != null
+                && Objects.equals(currentUser.getId(), flow.getApprover().getId());
+        boolean isAdmin = UserRoleUtils.isAdmin(currentUser);
+        if (!isAssignedApprover && !isAdmin) {
+            throw new AccessDeniedException("只有当前预算审批人或管理员可以处理该预算申请");
+        }
+        if (!"APPROVED".equals(status) && !"REJECTED".equals(status)) {
+            throw new IllegalArgumentException("预算审批状态只允许 APPROVED 或 REJECTED");
+        }
+        if (flow.getBudget() == null || flow.getBudget().getId() == null) {
+            throw new IllegalStateException("预算审批流程缺少预算关联");
+        }
+    }
+
+    private void updateBudgetApprovalState(ApprovalFlow flow, String status, String comment) {
+        Budget budget = budgetRepository.findByIdForUpdate(flow.getBudget().getId())
+                .orElseThrow(() -> new IllegalStateException("关联预算不存在"));
+
+        if ("REJECTED".equals(status)) {
+            budget.setApprovalStatus("REJECTED");
+            budget.setLastApprovalComment(comment);
+            budget.setLastUpdateTime(new Date());
+            budgetRepository.save(budget);
+            return;
+        }
+
+        String currentApprovalStatus = budget.getApprovalStatus();
+        if ("PENDING_DIRECTOR_APPROVAL".equalsIgnoreCase(currentApprovalStatus)) {
+            budget.setApprovalStatus("PENDING_VP_APPROVAL");
+            budget.setLastApprovalComment(comment);
+            budget.setLastUpdateTime(new Date());
+            budgetRepository.save(budget);
+
+            User vpApprover = findVpApprover(flow.getApprover() != null ? flow.getApprover().getId() : null);
+            if (vpApprover == null) {
+                throw new IllegalStateException("未找到副总审批人（ROLE_ADMIN）");
+            }
+
+            ApprovalFlow vpFlow = new ApprovalFlow();
+            vpFlow.setBudget(budget);
+            vpFlow.setApprover(vpApprover);
+            vpFlow.setRequestType(flow.getRequestType());
+            vpFlow.setStatus("PENDING");
+            vpFlow.setCreateTime(new Date());
+            approvalFlowRepository.save(vpFlow);
+        } else if ("PENDING_VP_APPROVAL".equalsIgnoreCase(currentApprovalStatus)) {
+            budget.setApprovalStatus("APPROVED");
+            budget.setLastApprovalComment(comment);
+            if (budget.getStatus() == null || budget.getStatus().isBlank() || "DRAFT".equalsIgnoreCase(budget.getStatus())) {
+                budget.setStatus("ACTIVE");
+            }
+            budget.setLastUpdateTime(new Date());
+            budgetRepository.save(budget);
+        } else {
+            throw new IllegalStateException("当前预算审批状态不允许推进: " + currentApprovalStatus);
+        }
+    }
+
+    private User findVpApprover(Long excludeUserId) {
+        List<User> allUsers = userRepository.findAll();
+        if (allUsers == null || allUsers.isEmpty()) {
+            return null;
+        }
+        for (User candidate : allUsers) {
+            if (candidate != null && !Integer.valueOf(0).equals(candidate.getEnabled())
+                    && !Objects.equals(candidate.getId(), excludeUserId)
+                    && UserRoleUtils.hasAnyRole(candidate, "ROLE_ADMIN")) {
+                return candidate;
+            }
+        }
+        for (User candidate : allUsers) {
+            if (candidate != null && !Integer.valueOf(0).equals(candidate.getEnabled())
+                    && UserRoleUtils.hasAnyRole(candidate, "ROLE_ADMIN")) {
+                return candidate;
+            }
+        }
+        return null;
     }
 
     private void updateLeaveState(ApprovalFlow flow, String status, String comment) {

@@ -31,6 +31,10 @@ public interface ApprovalFlowRepository extends JpaRepository<ApprovalFlow, Long
 
     List<ApprovalFlow> findByReimbursementRequestId(Long reimbursementRequestId);
 
+    List<ApprovalFlow> findByBudgetIdOrderByCreateTimeDescIdDesc(Long budgetId);
+
+    void deleteByBudgetId(Long budgetId);
+
     List<ApprovalFlow> findByApproverId(Long approverId);
 
     @Query("SELECT af FROM ApprovalFlow af " +
@@ -262,10 +266,13 @@ public interface ApprovalFlowRepository extends JpaRepository<ApprovalFlow, Long
            "LEFT JOIN FETCH af.reimbursementRequest rr " +
            "LEFT JOIN FETCH rr.applicant " +
            "LEFT JOIN FETCH rr.project " +
+           "LEFT JOIN FETCH af.budget b " +
+           "LEFT JOIN FETCH b.createdBy " +
+           "LEFT JOIN FETCH b.project " +
            "WHERE af.approver.id = :approverId " +
            "AND (:startDate IS NULL OR af.createTime >= :startDate) " +
            "AND (:endDate IS NULL OR af.createTime <= :endDate) " +
-           "AND (:requestType IS NULL OR af.requestType = :requestType) " +
+           "AND (:requestType IS NULL OR af.requestType = :requestType OR (:requestType = 'BUDGET' AND af.requestType IN ('BUDGET_APPROVAL', 'BUDGET_CHANGE'))) " +
            "AND (:status IS NULL OR af.status = :status) " +
            "AND (:projectId IS NULL OR " +
            "     (af.requestType = 'WORKTIME' AND af.workTimeRecord.project.id = :projectId)) " +
@@ -306,10 +313,13 @@ public interface ApprovalFlowRepository extends JpaRepository<ApprovalFlow, Long
            "LEFT JOIN FETCH af.reimbursementRequest rr " +
            "LEFT JOIN FETCH rr.applicant " +
            "LEFT JOIN FETCH rr.project " +
+           "LEFT JOIN FETCH af.budget b " +
+           "LEFT JOIN FETCH b.createdBy " +
+           "LEFT JOIN FETCH b.project " +
            "WHERE af.approver.id = :approverId " +
            "AND (:startDate IS NULL OR af.createTime >= :startDate) " +
            "AND (:endDate IS NULL OR af.createTime <= :endDate) " +
-           "AND (:requestType IS NULL OR af.requestType = :requestType) " +
+           "AND (:requestType IS NULL OR af.requestType = :requestType OR (:requestType = 'BUDGET' AND af.requestType IN ('BUDGET_APPROVAL', 'BUDGET_CHANGE'))) " +
            "AND (:status IS NULL OR af.status = :status) " +
            "AND (:projectId IS NULL OR " +
            "     (af.requestType = 'WORKTIME' AND af.workTimeRecord.project.id = :projectId)) " +
@@ -373,7 +383,9 @@ public interface ApprovalFlowRepository extends JpaRepository<ApprovalFlow, Long
            "btr.id, btr.destination, btr.startDate, btr.endDate, btr.status, btr.purpose, btr.days, " +
            "btrApplicant.id, btrApplicant.realName, btrApplicant.username, " +
            "rr.id, rr.title, rr.totalAmount, rr.status, " +
-           "rrApplicant.id, rrApplicant.realName, rrApplicant.username, rrProject.id, rrProject.name) " +
+           "rrApplicant.id, rrApplicant.realName, rrApplicant.username, rrProject.id, rrProject.name, " +
+           "b.id, b.name, b.totalAmount, b.approvalStatus, b.version, " +
+           "bCreator.id, bCreator.realName, bCreator.username, bProject.id, bProject.name) " +
            "FROM ApprovalFlow af " +
            "LEFT JOIN af.workTimeRecord wtr " +
            "LEFT JOIN wtr.user wtrUser " +
@@ -386,10 +398,13 @@ public interface ApprovalFlowRepository extends JpaRepository<ApprovalFlow, Long
            "LEFT JOIN af.reimbursementRequest rr " +
            "LEFT JOIN rr.applicant rrApplicant " +
            "LEFT JOIN rr.project rrProject " +
+           "LEFT JOIN af.budget b " +
+           "LEFT JOIN b.createdBy bCreator " +
+           "LEFT JOIN b.project bProject " +
            "WHERE af.approver.id = :approverId " +
            "AND (:startDate IS NULL OR af.createTime >= :startDate) " +
            "AND (:endDate IS NULL OR af.createTime <= :endDate) " +
-           "AND (:requestType IS NULL OR af.requestType = :requestType) " +
+           "AND (:requestType IS NULL OR af.requestType = :requestType OR (:requestType = 'BUDGET' AND af.requestType IN ('BUDGET_APPROVAL', 'BUDGET_CHANGE'))) " +
            "AND (:status IS NULL OR af.status = :status) " +
            "AND (:projectId IS NULL OR " +
            "     (af.requestType = 'WORKTIME' AND wtrProject.id = :projectId)) " +
@@ -414,7 +429,7 @@ public interface ApprovalFlowRepository extends JpaRepository<ApprovalFlow, Long
            "WHERE af.approver.id = :approverId " +
            "AND (:startDate IS NULL OR af.createTime >= :startDate) " +
            "AND (:endDate IS NULL OR af.createTime <= :endDate) " +
-           "AND (:requestType IS NULL OR af.requestType = :requestType) " +
+           "AND (:requestType IS NULL OR af.requestType = :requestType OR (:requestType = 'BUDGET' AND af.requestType IN ('BUDGET_APPROVAL', 'BUDGET_CHANGE'))) " +
            "AND (:status IS NULL OR af.status = :status) " +
            "AND (:projectId IS NULL OR " +
            "     (af.requestType = 'WORKTIME' AND wtrProject.id = :projectId)) " +

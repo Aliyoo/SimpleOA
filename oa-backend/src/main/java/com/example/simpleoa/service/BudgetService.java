@@ -3,10 +3,12 @@ package com.example.simpleoa.service;
 import com.example.simpleoa.dto.BudgetSearchDTO;
 import com.example.simpleoa.dto.BulkBudgetCreateRequestDTO;
 import com.example.simpleoa.dto.PagedResponse;
+import com.example.simpleoa.model.ApprovalFlow;
 import com.example.simpleoa.model.Budget;
 import com.example.simpleoa.model.BudgetAlert;
 import com.example.simpleoa.model.BudgetExpense;
 import com.example.simpleoa.model.BudgetItem;
+import com.example.simpleoa.model.BudgetRevision;
 import com.example.simpleoa.model.User;
 
 import java.util.Date;
@@ -106,4 +108,10 @@ public interface BudgetService {
     // 新增分页搜索方法
     PagedResponse<Budget> searchBudgets(BudgetSearchDTO searchDTO);
     PagedResponse<Budget> searchBudgetsForManager(BudgetSearchDTO searchDTO, List<Long> projectIds);
+
+    // 预算审批与版本留痕（P3-B）
+    Budget submitBudgetForApproval(Long budgetId, String changeType, String reason, User submitter);
+    List<BudgetRevision> getBudgetRevisions(Long budgetId);
+    List<ApprovalFlow> getBudgetApprovals(Long budgetId);
+    boolean isBudgetApprovalEnabled();
 }

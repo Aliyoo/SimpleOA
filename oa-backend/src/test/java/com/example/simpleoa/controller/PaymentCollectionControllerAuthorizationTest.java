@@ -1,5 +1,6 @@
 package com.example.simpleoa.controller;
 
+import com.example.simpleoa.dto.ContractCollectionReportDTO;
 import com.example.simpleoa.dto.PaymentCollectionRequestDTO;
 import com.example.simpleoa.dto.PaymentCollectionResponseDTO;
 import com.example.simpleoa.dto.PaymentCollectionVoidRequestDTO;
@@ -9,6 +10,8 @@ import com.example.simpleoa.service.PaymentCollectionService;
 import com.example.simpleoa.service.ProjectPermissionEvaluator;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -78,6 +81,27 @@ class PaymentCollectionControllerAuthorizationTest {
                 .when(collectionService).deleteCollection(1L);
 
         assertThrows(IllegalStateException.class, () -> controller.deleteCollection(1L));
+    }
+
+    @Test
+    void reportSummaryAndExportReturnExpectedPayloads() {
+        User finance = user(2L, "ROLE_FINANCE");
+        ContractCollectionReportDTO report = new ContractCollectionReportDTO();
+        report.setContractCount(2);
+        byte[] dummyXlsx = new byte[]{1, 2, 3};
+        when(collectionService.getContractCollectionReport(any(), any(), any(), eq(finance))).thenReturn(report);
+        when(collectionService.exportContractCollectionReportExcel(any(), any(), any(), eq(finance))).thenReturn(dummyXlsx);
+
+        authenticate(finance);
+        assertEquals(2, controller.getContractCollectionReport(null, null, null).getContractCount());
+
+        ResponseEntity<byte[]> exported = controller.exportContractCollectionReport(null, null, null);
+        assertEquals(200, exported.getStatusCode().value());
+        assertEquals(
+                MediaType.parseMediaType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"),
+                exported.getHeaders().getContentType()
+        );
+        assertEquals(3, exported.getBody().length);
     }
 
     private User user(Long id, String roleName) {

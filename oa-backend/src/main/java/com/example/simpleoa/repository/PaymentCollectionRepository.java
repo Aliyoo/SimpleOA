@@ -28,6 +28,15 @@ public interface PaymentCollectionRepository extends JpaRepository<PaymentCollec
            "GROUP BY pc.projectContract.id")
     List<Object[]> sumActiveAmountsByContractIds(@Param("contractIds") Collection<Long> contractIds);
 
+    @Query("SELECT pc.projectContract.id, COALESCE(SUM(pc.amount), 0) FROM PaymentCollection pc " +
+           "WHERE pc.projectContract.id IN :contractIds " +
+           "AND (pc.status IS NULL OR UPPER(pc.status) <> 'VOID') " +
+           "AND pc.collectionDate BETWEEN :startDate AND :endDate " +
+           "GROUP BY pc.projectContract.id")
+    List<Object[]> sumActiveAmountsByContractIdsAndDateRange(@Param("contractIds") Collection<Long> contractIds,
+                                                             @Param("startDate") Date startDate,
+                                                             @Param("endDate") Date endDate);
+
     @Query("SELECT COALESCE(SUM(pc.amount), 0) FROM PaymentCollection pc " +
            "WHERE pc.projectContract.id = :contractId " +
            "AND (pc.status IS NULL OR UPPER(pc.status) <> 'VOID')")

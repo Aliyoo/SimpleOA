@@ -1,5 +1,6 @@
 package com.example.simpleoa.service;
 
+import com.example.simpleoa.dto.ContractCollectionReportDTO;
 import com.example.simpleoa.dto.PaymentCollectionReminderDTO;
 import com.example.simpleoa.dto.PaymentCollectionRequestDTO;
 import com.example.simpleoa.dto.PaymentCollectionResponseDTO;
@@ -24,6 +25,10 @@ public interface PaymentCollectionService {
     PaymentCollectionResponseDTO getCollectionDetail(Long id, User currentUser);
     Map<String, Object> getMonthlyDashboard(String startMonth, String endMonth, User currentUser);
     List<PaymentCollectionReminderDTO> getContractPaymentReminders(User currentUser);
+    ContractCollectionReportDTO getContractCollectionReport(LocalDate startDate, LocalDate endDate,
+                                                            List<Long> projectIds, User currentUser);
+    byte[] exportContractCollectionReportExcel(LocalDate startDate, LocalDate endDate,
+                                               List<Long> projectIds, User currentUser);
 
     // 回款记录管理（保留既有签名兼容）
     PaymentCollection createCollection(PaymentCollection collection);

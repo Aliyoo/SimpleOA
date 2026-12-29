@@ -178,6 +178,95 @@
             </el-table>
           </div>
         </el-tab-pane>
+
+        <el-tab-pane label="回款统计报表" name="report">
+          <div class="oa-filter-card collection-filter">
+            <el-select
+              v-model="reportFilters.projectIds"
+              placeholder="全部项目"
+              multiple
+              collapse-tags
+              filterable
+              clearable
+              class="collection-filter__projects"
+            >
+              <el-option v-for="project in projectList" :key="project.id" :label="project.name" :value="project.id" />
+            </el-select>
+
+            <el-date-picker
+              v-model="reportFilters.dateRange"
+              type="daterange"
+              range-separator="至"
+              start-placeholder="开始日期"
+              end-placeholder="结束日期"
+              format="YYYY-MM-DD"
+              value-format="YYYY-MM-DD"
+              class="collection-filter__date"
+            />
+
+            <el-button type="primary" plain @click="fetchReport">查询报表</el-button>
+            <el-button type="success" :loading="reportExporting" @click="exportReport">导出 Excel</el-button>
+          </div>
+
+          <div class="collection-summary-grid collection-summary-grid--four">
+            <div class="oa-section-card collection-summary-card">
+              <div class="collection-summary-label">已签合同总额</div>
+              <div class="collection-summary-value">{{ formatMoney(reportSummary.totalContractAmount) }}</div>
+            </div>
+            <div class="oa-section-card collection-summary-card">
+              <div class="collection-summary-label">总共回款额</div>
+              <div class="collection-summary-value">{{ formatMoney(reportSummary.totalCollectedAmount) }}</div>
+            </div>
+            <div class="oa-section-card collection-summary-card">
+              <div class="collection-summary-label">待回款额</div>
+              <div
+                class="collection-summary-value"
+                :class="{ 'collection-summary-value--warning': reportSummary.totalPendingAmount < -1e-6 }"
+              >
+                {{ formatMoney(reportSummary.totalPendingAmount) }}
+              </div>
+            </div>
+            <div class="oa-section-card collection-summary-card">
+              <div class="collection-summary-label">本时段回款额</div>
+              <div class="collection-summary-value">{{ formatMoney(reportSummary.totalPeriodCollectedAmount) }}</div>
+            </div>
+          </div>
+
+          <div class="oa-table-card">
+            <el-table v-loading="reportLoading" :data="reportRows" row-key="contractId" empty-text="暂无已签合同回款数据">
+              <el-table-column prop="projectName" label="项目名称" min-width="140" show-overflow-tooltip />
+              <el-table-column prop="projectManagerName" label="项目经理" width="100">
+                <template #default="{ row }">{{ row.projectManagerName || '-' }}</template>
+              </el-table-column>
+              <el-table-column prop="contractName" label="合同名称" min-width="160" show-overflow-tooltip />
+              <el-table-column prop="clientName" label="合同甲方" min-width="150" show-overflow-tooltip />
+              <el-table-column prop="signDate" label="签订日期" width="110">
+                <template #default="{ row }">{{ row.signDate || '-' }}</template>
+              </el-table-column>
+              <el-table-column label="合同额" width="130" align="right">
+                <template #default="{ row }">{{ formatMoney(row.contractAmount) }}</template>
+              </el-table-column>
+              <el-table-column label="总共回款额" width="130" align="right">
+                <template #default="{ row }">{{ formatMoney(row.totalCollectedAmount) }}</template>
+              </el-table-column>
+              <el-table-column label="待回款额" width="160" align="right">
+                <template #default="{ row }">
+                  <div class="collection-report__pending">
+                    <span :class="{ 'collection-summary-value--warning': row.overCollected }">
+                      {{ formatMoney(row.pendingAmount) }}
+                    </span>
+                    <el-tag v-if="row.overCollected" type="warning" size="small" class="collection-tag">
+                      超额 {{ formatMoney(row.overCollectedAmount) }}
+                    </el-tag>
+                  </div>
+                </template>
+              </el-table-column>
+              <el-table-column label="本时段内回款额" width="140" align="right">
+                <template #default="{ row }">{{ formatMoney(row.periodCollectedAmount) }}</template>
+              </el-table-column>
+            </el-table>
+          </div>
+        </el-tab-pane>
       </el-tabs>
 
       <el-dialog
@@ -325,6 +414,22 @@ const collectionList = ref([])
 const ledgerLoading = ref(false)
 const reminderList = ref([])
 const reminderLoading = ref(false)
+
+const reportFilters = reactive({
+  projectIds: [],
+  dateRange: []
+})
+const reportLoading = ref(false)
+const reportExporting = ref(false)
+const reportRows = ref([])
+const reportSummary = reactive({
+  contractCount: 0,
+  overCollectedCount: 0,
+  totalContractAmount: 0,
+  totalCollectedAmount: 0,
+  totalPendingAmount: 0,
+  totalPeriodCollectedAmount: 0
+})
 
 const statisticsDateRange = ref([])
 const statisticsData = ref([])
@@ -588,6 +693,73 @@ const handleTabChange = (tabName) => {
     fetchStatisticsData()
   } else if (tabName === 'reminder') {
     fetchReminderList()
+  } else if (tabName === 'report') {
+    fetchReport()
+  }
+}
+
+const buildReportParams = () => {
+  const params = new URLSearchParams()
+  if (reportFilters.dateRange?.length === 2) {
+    params.append('startDate', reportFilters.dateRange[0])
+    params.append('endDate', reportFilters.dateRange[1])
+  }
+  if (Array.isArray(reportFilters.projectIds)) {
+    reportFilters.projectIds.forEach((projectId) => {
+      if (projectId !== null && projectId !== undefined) {
+        params.append('projectIds', String(projectId))
+      }
+    })
+  }
+  return params
+}
+
+const fetchReport = async () => {
+  reportLoading.value = true
+  try {
+    const response = await api.get('/api/collections/reports/summary', {
+      params: buildReportParams()
+    })
+    const payload = response.data || {}
+    reportSummary.contractCount = payload.contractCount || 0
+    reportSummary.overCollectedCount = payload.overCollectedCount || 0
+    reportSummary.totalContractAmount = payload.totalContractAmount || 0
+    reportSummary.totalCollectedAmount = payload.totalCollectedAmount || 0
+    reportSummary.totalPendingAmount = payload.totalPendingAmount || 0
+    reportSummary.totalPeriodCollectedAmount = payload.totalPeriodCollectedAmount || 0
+    reportRows.value = Array.isArray(payload.rows) ? payload.rows : []
+  } catch (error) {
+    ElMessage.error('获取回款统计报表失败: ' + (error.response?.data?.message || error.message))
+  } finally {
+    reportLoading.value = false
+  }
+}
+
+const exportReport = async () => {
+  reportExporting.value = true
+  try {
+    const response = await api.get('/api/collections/reports/export', {
+      params: buildReportParams(),
+      responseType: 'blob'
+    })
+    const blob = new Blob([response.data], {
+      type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+    })
+    const url = window.URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    const rangeSuffix =
+      reportFilters.dateRange?.length === 2 ? `_${reportFilters.dateRange[0]}_${reportFilters.dateRange[1]}` : ''
+    link.download = `合同回款统计报表${rangeSuffix}.xlsx`
+    document.body.appendChild(link)
+    link.click()
+    document.body.removeChild(link)
+    window.URL.revokeObjectURL(url)
+    ElMessage.success('报表导出成功')
+  } catch (error) {
+    ElMessage.error('导出失败: ' + (error.response?.data?.message || error.message))
+  } finally {
+    reportExporting.value = false
   }
 }
 
@@ -717,7 +889,9 @@ onMounted(() => {
   const now = new Date()
   const year = now.getFullYear()
   const month = String(now.getMonth() + 1).padStart(2, '0')
+  const lastDay = new Date(year, now.getMonth() + 1, 0).getDate()
   statisticsDateRange.value = [`${year}-${month}`, `${year}-${month}`]
+  reportFilters.dateRange = [`${year}-${month}-01`, `${year}-${month}-${String(lastDay).padStart(2, '0')}`]
 
   fetchProjects()
   fetchCollections()
@@ -756,6 +930,25 @@ onMounted(() => {
   margin-bottom: 12px;
 }
 
+.collection-summary-grid--four {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.collection-filter__projects {
+  width: 260px;
+}
+
+.collection-summary-value--warning {
+  color: #e6a23c;
+}
+
+.collection-report__pending {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+}
+
 .collection-summary-card {
   padding: 16px;
 }
@@ -792,11 +985,13 @@ onMounted(() => {
 }
 
 @media (max-width: 768px) {
-  .collection-summary-grid {
+  .collection-summary-grid,
+  .collection-summary-grid--four {
     grid-template-columns: 1fr;
   }
 
   .collection-filter__item,
+  .collection-filter__projects,
   .collection-filter__status,
   .collection-filter__date {
     width: 100%;

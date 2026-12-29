@@ -1,5 +1,7 @@
 package com.example.simpleoa.service.impl;
 
+import com.example.simpleoa.dto.ContractCollectionReportDTO;
+import com.example.simpleoa.dto.ContractCollectionReportRowDTO;
 import com.example.simpleoa.dto.PaymentCollectionReminderDTO;
 import com.example.simpleoa.dto.PaymentCollectionRequestDTO;
 import com.example.simpleoa.dto.PaymentCollectionResponseDTO;
@@ -20,11 +22,23 @@ import com.example.simpleoa.repository.ProjectRepository;
 import com.example.simpleoa.service.PaymentCollectionService;
 import com.example.simpleoa.service.ProjectPermissionEvaluator;
 import jakarta.persistence.EntityNotFoundException;
+import org.apache.poi.ss.usermodel.Cell;
+import org.apache.poi.ss.usermodel.CellStyle;
+import org.apache.poi.ss.usermodel.DataFormat;
+import org.apache.poi.ss.usermodel.Font;
+import org.apache.poi.ss.usermodel.HorizontalAlignment;
+import org.apache.poi.ss.usermodel.Row;
+import org.apache.poi.ss.usermodel.Sheet;
+import org.apache.poi.ss.usermodel.Workbook;
+import org.apache.poi.ss.util.CellRangeAddress;
+import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.time.ZoneId;
@@ -353,6 +367,257 @@ public class PaymentCollectionServiceImpl implements PaymentCollectionService {
             reminders.add(dto);
         }
         return reminders;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public ContractCollectionReportDTO getContractCollectionReport(LocalDate startDate, LocalDate endDate,
+                                                                   List<Long> projectIds, User currentUser) {
+        LocalDate effectiveStart;
+        LocalDate effectiveEnd;
+        if (startDate == null && endDate == null) {
+            YearMonth currentMonth = YearMonth.now();
+            effectiveStart = currentMonth.atDay(1);
+            effectiveEnd = currentMonth.atEndOfMonth();
+        } else if (startDate == null) {
+            effectiveStart = endDate;
+            effectiveEnd = endDate;
+        } else if (endDate == null) {
+            effectiveStart = startDate;
+            effectiveEnd = startDate;
+        } else {
+            effectiveStart = startDate;
+            effectiveEnd = endDate;
+        }
+        if (effectiveStart.isAfter(effectiveEnd)) {
+            throw new IllegalArgumentException("开始日期不能晚于结束日期");
+        }
+
+        List<Long> cleanedProjectIds = projectIds == null
+                ? List.of()
+                : projectIds.stream().filter(Objects::nonNull).distinct().toList();
+
+        boolean canViewAll = canManageFinancials(currentUser);
+        List<ProjectContract> contracts;
+        if (canViewAll) {
+            contracts = cleanedProjectIds.isEmpty()
+                    ? contractRepository.findAllSignedWithProjectAndManager()
+                    : contractRepository.findSignedByProjectIdsWithProjectAndManager(cleanedProjectIds);
+        } else {
+            List<Long> managedProjectIds = getManagedProjectIds(currentUser);
+            Set<Long> managedSet = new HashSet<>(managedProjectIds);
+            if (!cleanedProjectIds.isEmpty()) {
+                for (Long requestedProjectId : cleanedProjectIds) {
+                    if (!managedSet.contains(requestedProjectId)) {
+                        throw new AccessDeniedException("您没有权限查看所选项目的回款报表");
+                    }
+                }
+                contracts = contractRepository.findSignedByProjectIdsWithProjectAndManager(cleanedProjectIds);
+            } else if (managedProjectIds.isEmpty()) {
+                contracts = List.of();
+            } else {
+                contracts = contractRepository.findSignedByProjectIdsWithProjectAndManager(managedProjectIds);
+            }
+        }
+
+        ContractCollectionReportDTO report = new ContractCollectionReportDTO();
+        report.setStartDate(effectiveStart);
+        report.setEndDate(effectiveEnd);
+
+        if (contracts == null || contracts.isEmpty()) {
+            return report;
+        }
+
+        List<Long> contractIds = contracts.stream()
+                .map(ProjectContract::getId)
+                .filter(Objects::nonNull)
+                .toList();
+        Map<Long, Double> totalCollectedMap = loadActiveTotalsByContractIds(contractIds);
+        Map<Long, Double> periodCollectedMap = loadActiveTotalsByContractIdsAndRange(
+                contractIds,
+                java.sql.Date.valueOf(effectiveStart),
+                java.sql.Date.valueOf(effectiveEnd)
+        );
+
+        double sumContractAmount = 0.0;
+        double sumCollectedAmount = 0.0;
+        double sumPendingAmount = 0.0;
+        double sumPeriodCollectedAmount = 0.0;
+        int overCollectedCount = 0;
+
+        List<ContractCollectionReportRowDTO> rows = new ArrayList<>();
+        for (ProjectContract contract : contracts) {
+            double contractAmount = contract.getAmount() != null ? contract.getAmount() : 0.0;
+            double totalCollected = totalCollectedMap.getOrDefault(contract.getId(), 0.0);
+            double periodCollected = periodCollectedMap.getOrDefault(contract.getId(), 0.0);
+            double pendingAmount = contractAmount - totalCollected;
+            boolean overCollected = totalCollected > contractAmount + 1e-6;
+            double overCollectedAmount = overCollected ? (totalCollected - contractAmount) : 0.0;
+
+            if (overCollected) {
+                overCollectedCount++;
+            }
+            sumContractAmount += contractAmount;
+            sumCollectedAmount += totalCollected;
+            sumPendingAmount += pendingAmount;
+            sumPeriodCollectedAmount += periodCollected;
+
+            ContractCollectionReportRowDTO row = new ContractCollectionReportRowDTO();
+            row.setContractId(contract.getId());
+            row.setContractName(contract.getName());
+            if (contract.getProject() != null) {
+                row.setProjectId(contract.getProject().getId());
+                row.setProjectName(contract.getProject().getName());
+                if (contract.getProject().getManager() != null) {
+                    row.setProjectManagerName(displayName(contract.getProject().getManager()));
+                }
+            }
+            row.setClientName(contract.getClientName());
+            row.setSignDate(contract.getSignDate());
+            row.setContractAmount(contractAmount);
+            row.setTotalCollectedAmount(totalCollected);
+            row.setPendingAmount(pendingAmount);
+            row.setPeriodCollectedAmount(periodCollected);
+            row.setOverCollected(overCollected);
+            row.setOverCollectedAmount(overCollectedAmount);
+            rows.add(row);
+        }
+
+        report.setContractCount(rows.size());
+        report.setOverCollectedCount(overCollectedCount);
+        report.setTotalContractAmount(sumContractAmount);
+        report.setTotalCollectedAmount(sumCollectedAmount);
+        report.setTotalPendingAmount(sumPendingAmount);
+        report.setTotalPeriodCollectedAmount(sumPeriodCollectedAmount);
+        report.setRows(rows);
+        return report;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public byte[] exportContractCollectionReportExcel(LocalDate startDate, LocalDate endDate,
+                                                      List<Long> projectIds, User currentUser) {
+        ContractCollectionReportDTO report = getContractCollectionReport(startDate, endDate, projectIds, currentUser);
+
+        try (Workbook workbook = new XSSFWorkbook(); ByteArrayOutputStream outputStream = new ByteArrayOutputStream()) {
+            Sheet sheet = workbook.createSheet("回款统计报表");
+
+            Font titleFont = workbook.createFont();
+            titleFont.setBold(true);
+            titleFont.setFontHeightInPoints((short) 14);
+            CellStyle titleStyle = workbook.createCellStyle();
+            titleStyle.setFont(titleFont);
+            titleStyle.setAlignment(HorizontalAlignment.CENTER);
+
+            Font boldFont = workbook.createFont();
+            boldFont.setBold(true);
+            CellStyle headerStyle = workbook.createCellStyle();
+            headerStyle.setFont(boldFont);
+            headerStyle.setAlignment(HorizontalAlignment.CENTER);
+
+            DataFormat dataFormat = workbook.createDataFormat();
+            CellStyle moneyStyle = workbook.createCellStyle();
+            moneyStyle.setDataFormat(dataFormat.getFormat("#,##0.00"));
+
+            CellStyle totalMoneyStyle = workbook.createCellStyle();
+            totalMoneyStyle.setFont(boldFont);
+            totalMoneyStyle.setDataFormat(dataFormat.getFormat("#,##0.00"));
+
+            CellStyle totalLabelStyle = workbook.createCellStyle();
+            totalLabelStyle.setFont(boldFont);
+
+            String[] headers = {
+                "项目名称", "项目经理", "合同名称", "合同甲方", "签订日期",
+                "合同额", "总共回款额", "待回款额", "本时段内回款额", "回款状态"
+            };
+
+            Row titleRow = sheet.createRow(0);
+            Cell titleCell = titleRow.createCell(0);
+            titleCell.setCellValue(String.format("合同回款统计报表（%s 至 %s）", report.getStartDate(), report.getEndDate()));
+            titleCell.setCellStyle(titleStyle);
+            sheet.addMergedRegion(new CellRangeAddress(0, 0, 0, headers.length - 1));
+
+            Row headerRow = sheet.createRow(1);
+            for (int i = 0; i < headers.length; i++) {
+                Cell cell = headerRow.createCell(i);
+                cell.setCellValue(headers[i]);
+                cell.setCellStyle(headerStyle);
+            }
+
+            int rowIndex = 2;
+            for (ContractCollectionReportRowDTO item : report.getRows()) {
+                Row row = sheet.createRow(rowIndex++);
+                row.createCell(0).setCellValue(item.getProjectName() != null ? item.getProjectName() : "");
+                row.createCell(1).setCellValue(item.getProjectManagerName() != null ? item.getProjectManagerName() : "");
+                row.createCell(2).setCellValue(item.getContractName() != null ? item.getContractName() : "");
+                row.createCell(3).setCellValue(item.getClientName() != null ? item.getClientName() : "");
+                row.createCell(4).setCellValue(item.getSignDate() != null ? item.getSignDate().toString() : "");
+
+                writeMoneyCell(row, 5, item.getContractAmount(), moneyStyle);
+                writeMoneyCell(row, 6, item.getTotalCollectedAmount(), moneyStyle);
+                writeMoneyCell(row, 7, item.getPendingAmount(), moneyStyle);
+                writeMoneyCell(row, 8, item.getPeriodCollectedAmount(), moneyStyle);
+
+                String statusText;
+                if (Boolean.TRUE.equals(item.getOverCollected())) {
+                    statusText = "超额回款";
+                } else if (item.getPendingAmount() != null && item.getPendingAmount() <= 1e-6) {
+                    statusText = "已结清";
+                } else {
+                    statusText = "待回款";
+                }
+                row.createCell(9).setCellValue(statusText);
+            }
+
+            Row totalRow = sheet.createRow(rowIndex);
+            Cell totalLabelCell = totalRow.createCell(0);
+            totalLabelCell.setCellValue("合计");
+            totalLabelCell.setCellStyle(totalLabelStyle);
+            totalRow.createCell(4).setCellValue("共 " + report.getContractCount() + " 份已签合同");
+            writeMoneyCell(totalRow, 5, report.getTotalContractAmount(), totalMoneyStyle);
+            writeMoneyCell(totalRow, 6, report.getTotalCollectedAmount(), totalMoneyStyle);
+            writeMoneyCell(totalRow, 7, report.getTotalPendingAmount(), totalMoneyStyle);
+            writeMoneyCell(totalRow, 8, report.getTotalPeriodCollectedAmount(), totalMoneyStyle);
+            totalRow.createCell(9).setCellValue(
+                    report.getOverCollectedCount() > 0 ? "含 " + report.getOverCollectedCount() + " 份超额" : ""
+            );
+
+            int[] columnWidths = {24, 14, 26, 24, 14, 16, 16, 16, 18, 14};
+            for (int i = 0; i < columnWidths.length; i++) {
+                sheet.setColumnWidth(i, columnWidths[i] * 256);
+            }
+
+            workbook.write(outputStream);
+            return outputStream.toByteArray();
+        } catch (IOException e) {
+            throw new IllegalStateException("导出回款统计报表失败", e);
+        }
+    }
+
+    private void writeMoneyCell(Row row, int colIndex, Double value, CellStyle style) {
+        Cell cell = row.createCell(colIndex);
+        cell.setCellValue(value != null ? value : 0.0);
+        cell.setCellStyle(style);
+    }
+
+    private Map<Long, Double> loadActiveTotalsByContractIdsAndRange(Collection<Long> contractIds,
+                                                                    Date startDate,
+                                                                    Date endDate) {
+        Map<Long, Double> totals = new HashMap<>();
+        if (contractIds == null || contractIds.isEmpty()) {
+            return totals;
+        }
+        List<Object[]> rows = collectionRepository.sumActiveAmountsByContractIdsAndDateRange(
+                contractIds, startDate, endDate
+        );
+        if (rows != null) {
+            for (Object[] row : rows) {
+                if (row != null && row.length >= 2 && row[0] instanceof Number id && row[1] instanceof Number amount) {
+                    totals.put(id.longValue(), amount.doubleValue());
+                }
+            }
+        }
+        return totals;
     }
 
     private ValidatedCollectionInput validateRequest(PaymentCollectionRequestDTO request) {

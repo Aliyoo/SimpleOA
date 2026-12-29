@@ -1,5 +1,6 @@
 package com.example.simpleoa.service.impl;
 
+import com.example.simpleoa.dto.ContractCollectionReportDTO;
 import com.example.simpleoa.dto.PaymentCollectionRequestDTO;
 import com.example.simpleoa.dto.PaymentCollectionResponseDTO;
 import com.example.simpleoa.dto.PaymentCollectionVoidRequestDTO;
@@ -16,9 +17,13 @@ import com.example.simpleoa.repository.ProjectContractRepository;
 import com.example.simpleoa.repository.ProjectRepository;
 import com.example.simpleoa.service.ProjectPermissionEvaluator;
 import jakarta.persistence.EntityNotFoundException;
+import org.apache.poi.ss.usermodel.Sheet;
+import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.security.access.AccessDeniedException;
 
+import java.io.ByteArrayInputStream;
 import java.time.LocalDate;
 import java.util.Collections;
 import java.util.List;
@@ -180,6 +185,59 @@ class PaymentCollectionServiceImplTest {
         when(collectionRepository.findById(88L)).thenReturn(Optional.of(record));
 
         assertThrows(EntityNotFoundException.class, () -> service.getCollectionDetail(88L, manager));
+    }
+
+    @Test
+    void contractCollectionReportCalculatesPeriodAndOverCollectionAndExportsExcel() throws Exception {
+        User finance = user(1L, "ROLE_FINANCE", "财务");
+        User manager = user(42L, "ROLE_MANAGER", "张经理");
+        Project project = project(7L, manager);
+        ProjectContract contract = contract(20L, project, 1000.0);
+        contract.setSignDate(LocalDate.of(2026, 5, 10));
+
+        when(contractRepository.findAllSignedWithProjectAndManager()).thenReturn(List.of(contract));
+        when(collectionRepository.sumActiveAmountsByContractIds(List.of(20L)))
+                .thenReturn(Collections.singletonList(new Object[]{20L, 1200.0}));
+        when(collectionRepository.sumActiveAmountsByContractIdsAndDateRange(
+                anyCollection(), any(java.util.Date.class), any(java.util.Date.class)))
+                .thenReturn(Collections.singletonList(new Object[]{20L, 300.0}));
+
+        ContractCollectionReportDTO report = service.getContractCollectionReport(
+                LocalDate.of(2026, 6, 1), LocalDate.of(2026, 6, 30), null, finance
+        );
+
+        assertEquals(1, report.getContractCount());
+        assertEquals(1, report.getOverCollectedCount());
+        assertEquals(1000.0, report.getTotalContractAmount());
+        assertEquals(1200.0, report.getTotalCollectedAmount());
+        assertEquals(-200.0, report.getTotalPendingAmount());
+        assertEquals(300.0, report.getTotalPeriodCollectedAmount());
+        assertEquals("张经理", report.getRows().get(0).getProjectManagerName());
+        assertTrue(report.getRows().get(0).getOverCollected());
+
+        byte[] excelBytes = service.exportContractCollectionReportExcel(
+                LocalDate.of(2026, 6, 1), LocalDate.of(2026, 6, 30), null, finance
+        );
+        try (XSSFWorkbook workbook = new XSSFWorkbook(new ByteArrayInputStream(excelBytes))) {
+            Sheet sheet = workbook.getSheet("回款统计报表");
+            assertNotNull(sheet);
+            assertEquals("项目名称", sheet.getRow(1).getCell(0).getStringCellValue());
+            assertEquals("项目7", sheet.getRow(2).getCell(0).getStringCellValue());
+            assertEquals(-200.0, sheet.getRow(2).getCell(7).getNumericCellValue());
+            assertEquals("超额回款", sheet.getRow(2).getCell(9).getStringCellValue());
+            assertEquals("合计", sheet.getRow(3).getCell(0).getStringCellValue());
+            assertEquals(300.0, sheet.getRow(3).getCell(8).getNumericCellValue());
+        }
+    }
+
+    @Test
+    void managerCannotRequestReportForOtherProjects() {
+        User manager = user(42L, "ROLE_MANAGER", "经理");
+        when(projectRepository.findByManagerId(42L)).thenReturn(List.of(project(7L, manager)));
+
+        assertThrows(AccessDeniedException.class, () -> service.getContractCollectionReport(
+                LocalDate.of(2026, 6, 1), LocalDate.of(2026, 6, 30), List.of(99L), manager
+        ));
     }
 
     private PaymentCollectionRequestDTO validRequest(Long projectId, Long contractId, Double amount) {

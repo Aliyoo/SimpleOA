@@ -9,6 +9,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -16,6 +17,14 @@ import java.util.Optional;
 public interface ProjectContractRepository extends JpaRepository<ProjectContract, Long> {
     @EntityGraph(attributePaths = {"project", "paymentTerms", "createdBy"})
     List<ProjectContract> findByProjectIdOrderByCreateTimeDescIdDesc(Long projectId);
+
+    @EntityGraph(attributePaths = {"project", "project.manager"})
+    @Query("SELECT c FROM ProjectContract c WHERE UPPER(c.status) = 'SIGNED' ORDER BY c.project.id ASC, c.createTime DESC, c.id DESC")
+    List<ProjectContract> findAllSignedWithProjectAndManager();
+
+    @EntityGraph(attributePaths = {"project", "project.manager"})
+    @Query("SELECT c FROM ProjectContract c WHERE UPPER(c.status) = 'SIGNED' AND c.project.id IN :projectIds ORDER BY c.project.id ASC, c.createTime DESC, c.id DESC")
+    List<ProjectContract> findSignedByProjectIdsWithProjectAndManager(@Param("projectIds") Collection<Long> projectIds);
 
     long countByProjectId(Long projectId);
 

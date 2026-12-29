@@ -1,5 +1,6 @@
 package com.example.simpleoa.controller;
 
+import com.example.simpleoa.dto.ContractCollectionReportDTO;
 import com.example.simpleoa.dto.PaymentCollectionReminderDTO;
 import com.example.simpleoa.dto.PaymentCollectionRequestDTO;
 import com.example.simpleoa.dto.PaymentCollectionResponseDTO;
@@ -12,11 +13,16 @@ import com.example.simpleoa.service.PaymentCollectionService;
 import com.example.simpleoa.service.ProjectPermissionEvaluator;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.*;
 
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.util.Date;
 import java.util.List;
@@ -100,6 +106,29 @@ public class PaymentCollectionController {
     @GetMapping("/reminders")
     public List<PaymentCollectionReminderDTO> getContractPaymentReminders() {
         return collectionService.getContractPaymentReminders(getCurrentUser());
+    }
+
+    @GetMapping("/reports/summary")
+    public ContractCollectionReportDTO getContractCollectionReport(
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate startDate,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endDate,
+            @RequestParam(required = false) List<Long> projectIds) {
+        return collectionService.getContractCollectionReport(startDate, endDate, projectIds, getCurrentUser());
+    }
+
+    @GetMapping("/reports/export")
+    public ResponseEntity<byte[]> exportContractCollectionReport(
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate startDate,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endDate,
+            @RequestParam(required = false) List<Long> projectIds) {
+        byte[] bytes = collectionService.exportContractCollectionReportExcel(startDate, endDate, projectIds, getCurrentUser());
+        String encodedFileName = URLEncoder.encode("合同回款统计报表.xlsx", StandardCharsets.UTF_8)
+                .replaceAll("\\+", "%20");
+        return ResponseEntity.ok()
+                .contentType(MediaType.parseMediaType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
+                .header(HttpHeaders.CONTENT_DISPOSITION,
+                        "attachment; filename=\"payment-collection-report.xlsx\"; filename*=utf-8''" + encodedFileName)
+                .body(bytes);
     }
 
     // ==================== 保留旧查询/计划端点兼容 ====================

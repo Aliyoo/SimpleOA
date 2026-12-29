@@ -37,4 +37,16 @@ describe('P2-C/P2-D contract-linked payment collections', () => {
     expect(contractManagerSource).toContain('row.overCollected')
     expect(contractManagerSource).toContain('超额')
   })
+
+  it('PaymentManagement includes contract collection report tab and Excel export', () => {
+    expect(paymentViewSource).toContain('label="回款统计报表"')
+    expect(paymentViewSource).toContain("api.get('/api/collections/reports/summary'")
+    expect(paymentViewSource).toContain("api.get('/api/collections/reports/export'")
+    expect(paymentViewSource).toContain("responseType: 'blob'")
+    expect(paymentViewSource).toContain('label="项目经理"')
+    expect(paymentViewSource).toContain('label="合同甲方"')
+    expect(paymentViewSource).toContain('label="总共回款额"')
+    expect(paymentViewSource).toContain('label="待回款额"')
+    expect(paymentViewSource).toContain('label="本时段内回款额"')
+  })
 })

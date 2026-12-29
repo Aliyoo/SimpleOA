@@ -3,8 +3,10 @@ package com.example.simpleoa.repository;
 import com.example.simpleoa.model.PaymentCollection;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.util.Collection;
 import java.util.Date;
 import java.util.List;
 
@@ -14,7 +16,23 @@ public interface PaymentCollectionRepository extends JpaRepository<PaymentCollec
     List<PaymentCollection> findByProjectId(Long projectId);
     List<PaymentCollection> findByStatus(String status);
     List<PaymentCollection> findByCollectionDateBetween(Date startDate, Date endDate);
-    
+
+    List<PaymentCollection> findByProjectContractIdOrderByCollectionDateDescIdDesc(Long contractId);
+    List<PaymentCollection> findByProjectIdOrderByCollectionDateDescIdDesc(Long projectId);
+    List<PaymentCollection> findByProjectIdInOrderByCollectionDateDescIdDesc(Collection<Long> projectIds);
+    List<PaymentCollection> findAllByOrderByCollectionDateDescIdDesc();
+
+    @Query("SELECT pc.projectContract.id, COALESCE(SUM(pc.amount), 0) FROM PaymentCollection pc " +
+           "WHERE pc.projectContract.id IN :contractIds " +
+           "AND (pc.status IS NULL OR UPPER(pc.status) <> 'VOID') " +
+           "GROUP BY pc.projectContract.id")
+    List<Object[]> sumActiveAmountsByContractIds(@Param("contractIds") Collection<Long> contractIds);
+
+    @Query("SELECT COALESCE(SUM(pc.amount), 0) FROM PaymentCollection pc " +
+           "WHERE pc.projectContract.id = :contractId " +
+           "AND (pc.status IS NULL OR UPPER(pc.status) <> 'VOID')")
+    Double sumActiveAmountByContractId(@Param("contractId") Long contractId);
+
     @Query("SELECT SUM(pc.amount) FROM PaymentCollection pc WHERE pc.project.id = ?1")
     Double getTotalCollectionAmountByProject(Long projectId);
     

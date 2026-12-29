@@ -7,10 +7,12 @@ import com.example.simpleoa.model.ContractPaymentTerm;
 import com.example.simpleoa.model.Project;
 import com.example.simpleoa.model.ProjectContract;
 import com.example.simpleoa.model.User;
+import com.example.simpleoa.repository.PaymentCollectionRepository;
 import com.example.simpleoa.repository.ProjectContractRepository;
 import com.example.simpleoa.repository.ProjectRepository;
 import com.example.simpleoa.service.ProjectContractService;
 import jakarta.persistence.EntityNotFoundException;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -18,6 +20,7 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.List;
@@ -37,11 +40,20 @@ public class ProjectContractServiceImpl implements ProjectContractService {
 
     private final ProjectContractRepository contractRepository;
     private final ProjectRepository projectRepository;
+    private final PaymentCollectionRepository paymentCollectionRepository;
 
     public ProjectContractServiceImpl(ProjectContractRepository contractRepository,
                                       ProjectRepository projectRepository) {
+        this(contractRepository, projectRepository, null);
+    }
+
+    @Autowired
+    public ProjectContractServiceImpl(ProjectContractRepository contractRepository,
+                                      ProjectRepository projectRepository,
+                                      PaymentCollectionRepository paymentCollectionRepository) {
         this.contractRepository = contractRepository;
         this.projectRepository = projectRepository;
+        this.paymentCollectionRepository = paymentCollectionRepository;
     }
 
     @Override
@@ -50,8 +62,10 @@ public class ProjectContractServiceImpl implements ProjectContractService {
         if (!projectRepository.existsById(projectId)) {
             throw new EntityNotFoundException("Project not found");
         }
-        return contractRepository.findByProjectIdOrderByCreateTimeDescIdDesc(projectId).stream()
-                .map(this::toResponse)
+        List<ProjectContract> contracts = contractRepository.findByProjectIdOrderByCreateTimeDescIdDesc(projectId);
+        Map<Long, Double> collectedByContractId = loadCollectedAmounts(contracts);
+        return contracts.stream()
+                .map(contract -> toResponse(contract, collectedByContractId.getOrDefault(contract.getId(), 0.0)))
                 .toList();
     }
 
@@ -249,6 +263,17 @@ public class ProjectContractServiceImpl implements ProjectContractService {
     }
 
     private ProjectContractResponseDTO toResponse(ProjectContract contract) {
+        Double collected = 0.0;
+        if (paymentCollectionRepository != null && contract.getId() != null) {
+            Double sum = paymentCollectionRepository.sumActiveAmountByContractId(contract.getId());
+            if (sum != null) {
+                collected = sum;
+            }
+        }
+        return toResponse(contract, collected);
+    }
+
+    private ProjectContractResponseDTO toResponse(ProjectContract contract, double collectedAmount) {
         ProjectContractResponseDTO response = new ProjectContractResponseDTO();
         response.setId(contract.getId());
         if (contract.getProject() != null) {
@@ -273,11 +298,42 @@ public class ProjectContractServiceImpl implements ProjectContractService {
                     : contract.getCreatedBy().getUsername());
         }
         response.setCreateTime(contract.getCreateTime());
+        response.setCollectedAmount(collectedAmount);
+        if (contract.getAmount() != null) {
+            response.setPendingAmount(contract.getAmount() - collectedAmount);
+            response.setOverCollected(collectedAmount > contract.getAmount() + 1e-6);
+        } else {
+            response.setPendingAmount(null);
+            response.setOverCollected(false);
+        }
         response.setPaymentTerms(contract.getPaymentTerms().stream()
                 .sorted(TERM_ORDERING)
                 .map(this::toTermResponse)
                 .toList());
         return response;
+    }
+
+    private Map<Long, Double> loadCollectedAmounts(List<ProjectContract> contracts) {
+        Map<Long, Double> result = new HashMap<>();
+        if (paymentCollectionRepository == null || contracts == null || contracts.isEmpty()) {
+            return result;
+        }
+        List<Long> contractIds = contracts.stream()
+                .map(ProjectContract::getId)
+                .filter(id -> id != null)
+                .toList();
+        if (contractIds.isEmpty()) {
+            return result;
+        }
+        List<Object[]> rows = paymentCollectionRepository.sumActiveAmountsByContractIds(contractIds);
+        if (rows != null) {
+            for (Object[] row : rows) {
+                if (row != null && row.length >= 2 && row[0] instanceof Number contractId && row[1] instanceof Number amount) {
+                    result.put(contractId.longValue(), amount.doubleValue());
+                }
+            }
+        }
+        return result;
     }
 
     private ContractPaymentTermDTO toTermResponse(ContractPaymentTerm term) {

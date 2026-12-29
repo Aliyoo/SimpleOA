@@ -70,6 +70,17 @@
       <el-table-column label="合同额" width="130">
         <template #default="{ row }">{{ formatMoney(row.amount) }}</template>
       </el-table-column>
+      <el-table-column label="累计回款" width="130">
+        <template #default="{ row }">{{ formatMoney(row.collectedAmount || 0) }}</template>
+      </el-table-column>
+      <el-table-column label="待回款" width="145">
+        <template #default="{ row }">
+          <el-tag v-if="row.overCollected" type="warning" size="small">
+            超额 {{ formatMoney((row.collectedAmount || 0) - (row.amount || 0)) }}
+          </el-tag>
+          <span v-else>{{ formatMoney(row.pendingAmount ?? (row.amount || 0) - (row.collectedAmount || 0)) }}</span>
+        </template>
+      </el-table-column>
       <el-table-column label="状态" width="100">
         <template #default="{ row }">
           <el-tag :type="row.status === 'SIGNED' ? 'success' : 'info'" size="small">

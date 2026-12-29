@@ -242,4 +242,28 @@ class ProjectContractServiceImplTest {
         contract.addPaymentTerm(term);
         return contract;
     }
+
+    @Test
+    void contractResponseIncludesCollectedPendingAndOverCollectedTotals() {
+        com.example.simpleoa.repository.PaymentCollectionRepository paymentCollectionRepository =
+                mock(com.example.simpleoa.repository.PaymentCollectionRepository.class);
+        ProjectContractServiceImpl serviceWithCollections = new ProjectContractServiceImpl(
+                contractRepository,
+                projectRepository,
+                paymentCollectionRepository
+        );
+        ProjectContract contract = existingContract();
+        contract.setAmount(1000.0);
+        when(projectRepository.existsById(7L)).thenReturn(true);
+        when(contractRepository.findByProjectIdOrderByCreateTimeDescIdDesc(7L)).thenReturn(List.of(contract));
+        when(paymentCollectionRepository.sumActiveAmountsByContractIds(List.of(11L)))
+                .thenReturn(java.util.Collections.singletonList(new Object[]{11L, 1250.0}));
+
+        List<ProjectContractResponseDTO> responses = serviceWithCollections.getContractsByProject(7L);
+
+        assertEquals(1, responses.size());
+        assertEquals(1250.0, responses.get(0).getCollectedAmount());
+        assertEquals(-250.0, responses.get(0).getPendingAmount());
+        assertEquals(Boolean.TRUE, responses.get(0).getOverCollected());
+    }
 }

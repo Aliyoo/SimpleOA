@@ -1,13 +1,23 @@
 package com.example.simpleoa.controller;
 
+import com.example.simpleoa.dto.PaymentCollectionReminderDTO;
+import com.example.simpleoa.dto.PaymentCollectionRequestDTO;
+import com.example.simpleoa.dto.PaymentCollectionResponseDTO;
+import com.example.simpleoa.dto.PaymentCollectionVoidRequestDTO;
 import com.example.simpleoa.model.PaymentCollection;
 import com.example.simpleoa.model.PaymentCollectionPlan;
 import com.example.simpleoa.model.PaymentCollectionPlanItem;
+import com.example.simpleoa.model.User;
 import com.example.simpleoa.service.PaymentCollectionService;
+import com.example.simpleoa.service.ProjectPermissionEvaluator;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.*;
 
+import java.time.LocalDate;
 import java.util.Date;
 import java.util.List;
 import java.util.Map;
@@ -16,22 +26,38 @@ import java.util.Map;
 @RequestMapping("/api/collections")
 public class PaymentCollectionController {
     private final PaymentCollectionService collectionService;
+    private final ProjectPermissionEvaluator permissionEvaluator;
 
     @Autowired
-    public PaymentCollectionController(PaymentCollectionService collectionService) {
+    public PaymentCollectionController(PaymentCollectionService collectionService,
+                                       ProjectPermissionEvaluator permissionEvaluator) {
         this.collectionService = collectionService;
+        this.permissionEvaluator = permissionEvaluator;
     }
 
-    // 回款记录管理
+    // ==================== 合同关联回款管理（P2-C/P2-D） ====================
+
     @PostMapping
-    public PaymentCollection createCollection(@RequestBody PaymentCollection collection) {
-        return collectionService.createCollection(collection);
+    public PaymentCollectionResponseDTO createCollection(@RequestBody PaymentCollectionRequestDTO request) {
+        User currentUser = getCurrentUser();
+        requireFinancialWrite(currentUser);
+        return collectionService.createContractCollection(request, currentUser);
     }
 
     @PutMapping("/{id}")
-    public PaymentCollection updateCollection(@PathVariable Long id, @RequestBody PaymentCollection collection) {
-        collection.setId(id);
-        return collectionService.updateCollection(collection);
+    public PaymentCollectionResponseDTO updateCollection(@PathVariable Long id,
+                                                         @RequestBody PaymentCollectionRequestDTO request) {
+        User currentUser = getCurrentUser();
+        requireFinancialWrite(currentUser);
+        return collectionService.updateContractCollection(id, request, currentUser);
+    }
+
+    @PostMapping("/{id}/void")
+    public PaymentCollectionResponseDTO voidCollection(@PathVariable Long id,
+                                                       @RequestBody PaymentCollectionVoidRequestDTO request) {
+        User currentUser = getCurrentUser();
+        requireFinancialWrite(currentUser);
+        return collectionService.voidCollection(id, request, currentUser);
     }
 
     @DeleteMapping("/{id}")
@@ -40,19 +66,43 @@ public class PaymentCollectionController {
     }
 
     @GetMapping("/{id}")
-    public PaymentCollection getCollectionById(@PathVariable Long id) {
-        return collectionService.getCollectionById(id);
+    public PaymentCollectionResponseDTO getCollectionById(@PathVariable Long id) {
+        return collectionService.getCollectionDetail(id, getCurrentUser());
     }
 
     @GetMapping
-    public List<PaymentCollection> getAllCollections() {
-        return collectionService.getAllCollections();
+    public List<PaymentCollectionResponseDTO> getCollections(
+            @RequestParam(required = false) Long projectId,
+            @RequestParam(required = false) Long contractId,
+            @RequestParam(required = false, defaultValue = "ALL") String status,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate startDate,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endDate) {
+        return collectionService.queryCollections(projectId, contractId, status, startDate, endDate, getCurrentUser());
     }
 
     @GetMapping("/project/{projectId}")
-    public List<PaymentCollection> getCollectionsByProject(@PathVariable Long projectId) {
-        return collectionService.getCollectionsByProject(projectId);
+    public List<PaymentCollectionResponseDTO> getCollectionsByProject(@PathVariable Long projectId) {
+        return collectionService.queryCollections(projectId, null, "ALL", null, null, getCurrentUser());
     }
+
+    @GetMapping("/contract/{contractId}")
+    public List<PaymentCollectionResponseDTO> getCollectionsByContract(@PathVariable Long contractId) {
+        return collectionService.queryCollections(null, contractId, "ALL", null, null, getCurrentUser());
+    }
+
+    @GetMapping("/stats/monthly")
+    public Map<String, Object> getMonthlyDashboard(
+            @RequestParam(required = false) String startMonth,
+            @RequestParam(required = false) String endMonth) {
+        return collectionService.getMonthlyDashboard(startMonth, endMonth, getCurrentUser());
+    }
+
+    @GetMapping("/reminders")
+    public List<PaymentCollectionReminderDTO> getContractPaymentReminders() {
+        return collectionService.getContractPaymentReminders(getCurrentUser());
+    }
+
+    // ==================== 保留旧查询/计划端点兼容 ====================
 
     @GetMapping("/status/{status}")
     public List<PaymentCollection> getCollectionsByStatus(@PathVariable String status) {
@@ -196,7 +246,6 @@ public class PaymentCollectionController {
         return collectionService.getOverdueItemsByProject(projectId);
     }
 
-    // 回款记录与计划关联
     @PostMapping("/plan/item/{planItemId}/link/{collectionId}")
     public PaymentCollectionPlanItem linkCollectionToPlanItem(
             @PathVariable Long planItemId,
@@ -225,5 +274,19 @@ public class PaymentCollectionController {
     @GetMapping("/stats/trend")
     public Map<String, Object> getCollectionTrend(@RequestParam(defaultValue = "12") int months) {
         return collectionService.getCollectionTrend(months);
+    }
+
+    private void requireFinancialWrite(User currentUser) {
+        if (!permissionEvaluator.canManageProjectFinancials(currentUser)) {
+            throw new AccessDeniedException("仅财务或管理员可维护回款记录");
+        }
+    }
+
+    private User getCurrentUser() {
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        if (authentication == null || !(authentication.getPrincipal() instanceof User user)) {
+            throw new AccessDeniedException("无法识别当前操作者");
+        }
+        return user;
     }
 }

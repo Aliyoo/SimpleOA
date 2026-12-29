@@ -68,4 +68,8 @@ public class PaymentCollection {
     @Column(name = "void_time")
     @Temporal(TemporalType.TIMESTAMP)
     private Date voidTime;
+
+    @JsonIgnore
+    @Column(name = "migrated_from_payment_id")
+    private Long migratedFromPaymentId;
 }

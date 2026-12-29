@@ -26,5 +26,8 @@ public class ProjectContractResponseDTO {
     private Long createdById;
     private String createdByName;
     private Date createTime;
+    private Double collectedAmount = 0.0;
+    private Double pendingAmount;
+    private Boolean overCollected = false;
     private List<ContractPaymentTermDTO> paymentTerms = new ArrayList<>();
 }

@@ -1,19 +1,35 @@
 package com.example.simpleoa.service.impl;
 
+import com.example.simpleoa.dto.PaymentCollectionReminderDTO;
+import com.example.simpleoa.dto.PaymentCollectionRequestDTO;
+import com.example.simpleoa.dto.PaymentCollectionResponseDTO;
+import com.example.simpleoa.dto.PaymentCollectionVoidRequestDTO;
+import com.example.simpleoa.model.ContractPaymentTerm;
 import com.example.simpleoa.model.PaymentCollection;
 import com.example.simpleoa.model.PaymentCollectionPlan;
 import com.example.simpleoa.model.PaymentCollectionPlanItem;
 import com.example.simpleoa.model.Project;
+import com.example.simpleoa.model.ProjectContract;
+import com.example.simpleoa.model.User;
+import com.example.simpleoa.repository.ContractPaymentTermRepository;
 import com.example.simpleoa.repository.PaymentCollectionPlanItemRepository;
 import com.example.simpleoa.repository.PaymentCollectionPlanRepository;
 import com.example.simpleoa.repository.PaymentCollectionRepository;
+import com.example.simpleoa.repository.ProjectContractRepository;
 import com.example.simpleoa.repository.ProjectRepository;
 import com.example.simpleoa.service.PaymentCollectionService;
+import com.example.simpleoa.service.ProjectPermissionEvaluator;
 import jakarta.persistence.EntityNotFoundException;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDate;
+import java.time.YearMonth;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import java.time.temporal.ChronoUnit;
 import java.util.*;
 
 @Service
@@ -23,17 +39,506 @@ public class PaymentCollectionServiceImpl implements PaymentCollectionService {
     private final PaymentCollectionPlanRepository planRepository;
     private final PaymentCollectionPlanItemRepository planItemRepository;
     private final ProjectRepository projectRepository;
+    private final ProjectContractRepository contractRepository;
+    private final ContractPaymentTermRepository paymentTermRepository;
+    private final ProjectPermissionEvaluator permissionEvaluator;
+
+    public PaymentCollectionServiceImpl(
+            PaymentCollectionRepository collectionRepository,
+            PaymentCollectionPlanRepository planRepository,
+            PaymentCollectionPlanItemRepository planItemRepository,
+            ProjectRepository projectRepository) {
+        this(collectionRepository, planRepository, planItemRepository, projectRepository,
+                null, null, new ProjectPermissionEvaluator());
+    }
 
     @Autowired
     public PaymentCollectionServiceImpl(
             PaymentCollectionRepository collectionRepository,
             PaymentCollectionPlanRepository planRepository,
             PaymentCollectionPlanItemRepository planItemRepository,
-            ProjectRepository projectRepository) {
+            ProjectRepository projectRepository,
+            ProjectContractRepository contractRepository,
+            ContractPaymentTermRepository paymentTermRepository,
+            ProjectPermissionEvaluator permissionEvaluator) {
         this.collectionRepository = collectionRepository;
         this.planRepository = planRepository;
         this.planItemRepository = planItemRepository;
         this.projectRepository = projectRepository;
+        this.contractRepository = contractRepository;
+        this.paymentTermRepository = paymentTermRepository;
+        this.permissionEvaluator = permissionEvaluator;
+    }
+
+    // ==================== 合同关联回款 DTO 实现（P2-C/P2-D） ====================
+
+    @Override
+    @Transactional
+    public PaymentCollectionResponseDTO createContractCollection(PaymentCollectionRequestDTO request, User currentUser) {
+        requireManagePermission(currentUser);
+        ValidatedCollectionInput input = validateRequest(request);
+
+        PaymentCollection collection = new PaymentCollection();
+        collection.setProject(input.project);
+        collection.setProjectContract(input.contract);
+        collection.setAmount(input.amount);
+        collection.setCollectionDate(java.sql.Date.valueOf(input.collectionDate));
+        collection.setCollectionMethod(trimToNull(request.getCollectionMethod()));
+        collection.setPaymentReference(trimToNull(request.getPaymentReference()));
+        collection.setRemarks(trimToNull(request.getRemarks()));
+        collection.setStatus("RECORDED");
+        collection.setRecordedBy(currentUser);
+        collection.setRecordTime(new Date());
+
+        PaymentCollection saved = collectionRepository.save(collection);
+        Map<Long, Double> activeTotals = loadActiveTotalsForCollections(List.of(saved));
+        return toResponseDTO(saved, activeTotals);
+    }
+
+    @Override
+    @Transactional
+    public PaymentCollectionResponseDTO updateContractCollection(Long id, PaymentCollectionRequestDTO request, User currentUser) {
+        requireManagePermission(currentUser);
+        PaymentCollection existing = collectionRepository.findById(id)
+                .orElseThrow(() -> new EntityNotFoundException("Payment collection not found"));
+        if (isVoided(existing)) {
+            throw new IllegalStateException("已作废的回款记录不能编辑");
+        }
+
+        ValidatedCollectionInput input = validateRequest(request);
+        existing.setProject(input.project);
+        existing.setProjectContract(input.contract);
+        existing.setAmount(input.amount);
+        existing.setCollectionDate(java.sql.Date.valueOf(input.collectionDate));
+        existing.setCollectionMethod(trimToNull(request.getCollectionMethod()));
+        existing.setPaymentReference(trimToNull(request.getPaymentReference()));
+        existing.setRemarks(trimToNull(request.getRemarks()));
+
+        PaymentCollection saved = collectionRepository.save(existing);
+        Map<Long, Double> activeTotals = loadActiveTotalsForCollections(List.of(saved));
+        return toResponseDTO(saved, activeTotals);
+    }
+
+    @Override
+    @Transactional
+    public PaymentCollectionResponseDTO voidCollection(Long id, PaymentCollectionVoidRequestDTO request, User currentUser) {
+        requireManagePermission(currentUser);
+        String reason = request != null ? trimToNull(request.getReason()) : null;
+        if (reason == null) {
+            throw new IllegalArgumentException("作废原因不能为空");
+        }
+        if (reason.codePointCount(0, reason.length()) > 500) {
+            throw new IllegalArgumentException("作废原因不能超过500个字符");
+        }
+
+        PaymentCollection existing = collectionRepository.findById(id)
+                .orElseThrow(() -> new EntityNotFoundException("Payment collection not found"));
+        if (isVoided(existing)) {
+            throw new IllegalStateException("该回款记录已作废，不能重复作废");
+        }
+
+        existing.setStatus("VOID");
+        existing.setVoidReason(reason);
+        existing.setVoidedBy(currentUser);
+        existing.setVoidTime(new Date());
+
+        PaymentCollection saved = collectionRepository.save(existing);
+        Map<Long, Double> activeTotals = loadActiveTotalsForCollections(List.of(saved));
+        return toResponseDTO(saved, activeTotals);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<PaymentCollectionResponseDTO> queryCollections(Long projectId, Long contractId, String statusFilter,
+                                                               LocalDate startDate, LocalDate endDate, User currentUser) {
+        boolean canViewAll = canManageFinancials(currentUser);
+        List<PaymentCollection> records;
+
+        if (contractId != null) {
+            ProjectContract contract = contractRepository.findById(contractId)
+                    .orElseThrow(() -> new EntityNotFoundException("Project contract not found"));
+            if (!canViewAll && !permissionEvaluator.canViewProjectFinancials(currentUser, contract.getProject())) {
+                throw new AccessDeniedException("您没有权限查看该合同回款记录");
+            }
+            if (projectId != null && (contract.getProject() == null || !projectId.equals(contract.getProject().getId()))) {
+                return List.of();
+            }
+            records = collectionRepository.findByProjectContractIdOrderByCollectionDateDescIdDesc(contractId);
+        } else if (projectId != null) {
+            Project project = projectRepository.findById(projectId)
+                    .orElseThrow(() -> new EntityNotFoundException("Project not found"));
+            if (!canViewAll && !permissionEvaluator.canViewProjectFinancials(currentUser, project)) {
+                throw new AccessDeniedException("您没有权限查看该项目回款记录");
+            }
+            records = collectionRepository.findByProjectIdOrderByCollectionDateDescIdDesc(projectId);
+        } else if (canViewAll) {
+            records = collectionRepository.findAllByOrderByCollectionDateDescIdDesc();
+        } else {
+            List<Long> managedProjectIds = getManagedProjectIds(currentUser);
+            if (managedProjectIds.isEmpty()) {
+                return List.of();
+            }
+            records = collectionRepository.findByProjectIdInOrderByCollectionDateDescIdDesc(managedProjectIds);
+        }
+
+        String normalizedStatus = statusFilter == null || statusFilter.isBlank()
+                ? "ACTIVE"
+                : statusFilter.trim().toUpperCase(Locale.ROOT);
+
+        List<PaymentCollection> filtered = records.stream()
+                .filter(pc -> matchesStatus(pc, normalizedStatus))
+                .filter(pc -> matchesDateRange(pc, startDate, endDate))
+                .toList();
+
+        Map<Long, Double> activeTotals = loadActiveTotalsForCollections(filtered);
+        return filtered.stream()
+                .map(pc -> toResponseDTO(pc, activeTotals))
+                .toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public PaymentCollectionResponseDTO getCollectionDetail(Long id, User currentUser) {
+        PaymentCollection collection = collectionRepository.findById(id)
+                .orElseThrow(() -> new EntityNotFoundException("Payment collection not found"));
+        if (!canManageFinancials(currentUser)
+                && !permissionEvaluator.canViewProjectFinancials(currentUser, collection.getProject())) {
+            throw new EntityNotFoundException("Payment collection not found");
+        }
+        Map<Long, Double> activeTotals = loadActiveTotalsForCollections(List.of(collection));
+        return toResponseDTO(collection, activeTotals);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Map<String, Object> getMonthlyDashboard(String startMonth, String endMonth, User currentUser) {
+        YearMonth startYm = parseYearMonth(startMonth, YearMonth.now());
+        YearMonth endYm = parseYearMonth(endMonth, startYm);
+        if (startYm.isAfter(endYm)) {
+            throw new IllegalArgumentException("开始月份不能晚于结束月份");
+        }
+
+        LocalDate startDate = startYm.atDay(1);
+        LocalDate endDate = endYm.atEndOfMonth();
+        List<PaymentCollectionResponseDTO> activeRecords =
+                queryCollections(null, null, "ACTIVE", startDate, endDate, currentUser);
+
+        double totalAmount = 0.0;
+        Map<Long, Map<String, Object>> byProjectMap = new LinkedHashMap<>();
+        Map<String, Map<String, Object>> byMonthMap = new TreeMap<>();
+
+        DateTimeFormatter ymFormatter = DateTimeFormatter.ofPattern("yyyy-MM");
+        for (YearMonth cursor = startYm; !cursor.isAfter(endYm); cursor = cursor.plusMonths(1)) {
+            String key = cursor.format(ymFormatter);
+            Map<String, Object> monthBucket = new LinkedHashMap<>();
+            monthBucket.put("month", key);
+            monthBucket.put("totalAmount", 0.0);
+            monthBucket.put("collectionCount", 0);
+            byMonthMap.put(key, monthBucket);
+        }
+
+        for (PaymentCollectionResponseDTO record : activeRecords) {
+            double amount = record.getAmount() != null ? record.getAmount() : 0.0;
+            totalAmount += amount;
+
+            if (record.getProjectId() != null) {
+                Map<String, Object> projectBucket = byProjectMap.computeIfAbsent(record.getProjectId(), key -> {
+                    Map<String, Object> map = new LinkedHashMap<>();
+                    map.put("projectId", key);
+                    map.put("projectName", record.getProjectName() != null ? record.getProjectName() : "未知项目");
+                    map.put("totalAmount", 0.0);
+                    map.put("collectionCount", 0);
+                    return map;
+                });
+                projectBucket.put("totalAmount", ((Double) projectBucket.get("totalAmount")) + amount);
+                projectBucket.put("collectionCount", ((Integer) projectBucket.get("collectionCount")) + 1);
+            }
+
+            if (record.getCollectionDate() != null) {
+                String monthKey = record.getCollectionDate().format(ymFormatter);
+                Map<String, Object> monthBucket = byMonthMap.get(monthKey);
+                if (monthBucket != null) {
+                    monthBucket.put("totalAmount", ((Double) monthBucket.get("totalAmount")) + amount);
+                    monthBucket.put("collectionCount", ((Integer) monthBucket.get("collectionCount")) + 1);
+                }
+            }
+        }
+
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("startMonth", startYm.format(ymFormatter));
+        result.put("endMonth", endYm.format(ymFormatter));
+        result.put("totalAmount", totalAmount);
+        result.put("collectionCount", activeRecords.size());
+        result.put("projectCount", byProjectMap.size());
+        result.put("byProject", new ArrayList<>(byProjectMap.values()));
+        result.put("byMonth", new ArrayList<>(byMonthMap.values()));
+        return result;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<PaymentCollectionReminderDTO> getContractPaymentReminders(User currentUser) {
+        if (paymentTermRepository == null) {
+            return List.of();
+        }
+        boolean canViewAll = canManageFinancials(currentUser);
+        List<ContractPaymentTerm> terms = paymentTermRepository.findSignedTermsWithPlannedDate().stream()
+                .filter(term -> term.getContract() != null && term.getContract().getProject() != null)
+                .filter(term -> canViewAll || permissionEvaluator.canViewProjectFinancials(currentUser, term.getContract().getProject()))
+                .toList();
+        if (terms.isEmpty()) {
+            return List.of();
+        }
+
+        Set<Long> contractIds = new HashSet<>();
+        for (ContractPaymentTerm term : terms) {
+            if (term.getContract().getId() != null) {
+                contractIds.add(term.getContract().getId());
+            }
+        }
+        Map<Long, Double> collectedByContract = loadActiveTotalsByContractIds(contractIds);
+
+        // 按合同内排序顺序累计应付款，判断当前付款条件是否已被累计有效回款覆盖
+        Map<Long, List<ContractPaymentTerm>> termsByContract = new LinkedHashMap<>();
+        for (ContractPaymentTerm term : terms) {
+            termsByContract.computeIfAbsent(term.getContract().getId(), k -> new ArrayList<>()).add(term);
+        }
+
+        Map<Long, Double> cumulativeTargetByTermId = new HashMap<>();
+        for (List<ContractPaymentTerm> contractTerms : termsByContract.values()) {
+            contractTerms.sort(Comparator
+                    .comparing(ContractPaymentTerm::getTermOrder, Comparator.nullsLast(Comparator.naturalOrder()))
+                    .thenComparing(ContractPaymentTerm::getPlannedDate, Comparator.nullsLast(Comparator.naturalOrder()))
+                    .thenComparing(ContractPaymentTerm::getId, Comparator.nullsLast(Comparator.naturalOrder())));
+            double cumulative = 0.0;
+            for (ContractPaymentTerm term : contractTerms) {
+                cumulative += term.getAmount() != null ? term.getAmount() : 0.0;
+                cumulativeTargetByTermId.put(term.getId(), cumulative);
+            }
+        }
+
+        LocalDate today = LocalDate.now();
+        List<PaymentCollectionReminderDTO> reminders = new ArrayList<>();
+        for (ContractPaymentTerm term : terms) {
+            ProjectContract contract = term.getContract();
+            Project project = contract.getProject();
+            double collected = collectedByContract.getOrDefault(contract.getId(), 0.0);
+            double cumulativeTarget = cumulativeTargetByTermId.getOrDefault(term.getId(), 0.0);
+            long daysLeft = ChronoUnit.DAYS.between(today, term.getPlannedDate());
+
+            String status;
+            if (collected >= cumulativeTarget - 1e-6) {
+                status = "已覆盖";
+            } else if (daysLeft < 0) {
+                status = "已逾期";
+            } else {
+                status = "待回款";
+            }
+
+            PaymentCollectionReminderDTO dto = new PaymentCollectionReminderDTO();
+            dto.setTermId(term.getId());
+            dto.setContractId(contract.getId());
+            dto.setContractName(contract.getName());
+            dto.setClientName(contract.getClientName());
+            dto.setProjectId(project.getId());
+            dto.setProjectName(project.getName());
+            dto.setTermName(term.getTermName());
+            dto.setTermOrder(term.getTermOrder());
+            dto.setPlannedAmount(term.getAmount());
+            dto.setPlannedDate(term.getPlannedDate());
+            dto.setContractAmount(contract.getAmount());
+            dto.setContractCollectedAmount(collected);
+            dto.setDaysLeft(daysLeft);
+            dto.setStatus(status);
+            reminders.add(dto);
+        }
+        return reminders;
+    }
+
+    private ValidatedCollectionInput validateRequest(PaymentCollectionRequestDTO request) {
+        if (request == null) {
+            throw new IllegalArgumentException("回款信息不能为空");
+        }
+        if (request.getProjectId() == null) {
+            throw new IllegalArgumentException("请选择所属项目");
+        }
+        if (request.getContractId() == null) {
+            throw new IllegalArgumentException("新回款必须关联合同");
+        }
+        if (request.getAmount() == null || !Double.isFinite(request.getAmount()) || request.getAmount() <= 0) {
+            throw new IllegalArgumentException("回款金额必须大于0");
+        }
+        if (request.getCollectionDate() == null) {
+            throw new IllegalArgumentException("回款日期不能为空");
+        }
+
+        Project project = projectRepository.findById(request.getProjectId())
+                .orElseThrow(() -> new EntityNotFoundException("Project not found"));
+        ProjectContract contract = contractRepository.findById(request.getContractId())
+                .orElseThrow(() -> new EntityNotFoundException("Project contract not found"));
+        if (contract.getProject() == null || !request.getProjectId().equals(contract.getProject().getId())) {
+            throw new IllegalArgumentException("所选合同不属于该项目");
+        }
+        return new ValidatedCollectionInput(project, contract, request.getAmount(), request.getCollectionDate());
+    }
+
+    private boolean canManageFinancials(User user) {
+        return permissionEvaluator != null && permissionEvaluator.canManageProjectFinancials(user);
+    }
+
+    private void requireManagePermission(User user) {
+        if (!canManageFinancials(user)) {
+            throw new AccessDeniedException("仅财务或管理员可维护回款记录");
+        }
+    }
+
+    private List<Long> getManagedProjectIds(User currentUser) {
+        if (currentUser == null || currentUser.getId() == null) {
+            return List.of();
+        }
+        List<Project> managedProjects = projectRepository.findByManagerId(currentUser.getId());
+        if (managedProjects == null || managedProjects.isEmpty()) {
+            return List.of();
+        }
+        return managedProjects.stream()
+                .map(Project::getId)
+                .filter(Objects::nonNull)
+                .toList();
+    }
+
+    private boolean isVoided(PaymentCollection pc) {
+        return pc != null && "VOID".equalsIgnoreCase(pc.getStatus());
+    }
+
+    private boolean matchesStatus(PaymentCollection pc, String normalizedStatus) {
+        if ("ALL".equals(normalizedStatus)) {
+            return true;
+        }
+        if ("VOID".equals(normalizedStatus)) {
+            return isVoided(pc);
+        }
+        return !isVoided(pc);
+    }
+
+    private boolean matchesDateRange(PaymentCollection pc, LocalDate startDate, LocalDate endDate) {
+        if (startDate == null && endDate == null) {
+            return true;
+        }
+        LocalDate date = toLocalDate(pc.getCollectionDate());
+        if (date == null) {
+            return false;
+        }
+        if (startDate != null && date.isBefore(startDate)) {
+            return false;
+        }
+        if (endDate != null && date.isAfter(endDate)) {
+            return false;
+        }
+        return true;
+    }
+
+    private Map<Long, Double> loadActiveTotalsForCollections(List<PaymentCollection> collections) {
+        Set<Long> contractIds = new HashSet<>();
+        for (PaymentCollection pc : collections) {
+            if (pc.getProjectContract() != null && pc.getProjectContract().getId() != null) {
+                contractIds.add(pc.getProjectContract().getId());
+            }
+        }
+        return loadActiveTotalsByContractIds(contractIds);
+    }
+
+    private Map<Long, Double> loadActiveTotalsByContractIds(Collection<Long> contractIds) {
+        Map<Long, Double> totals = new HashMap<>();
+        if (contractIds == null || contractIds.isEmpty()) {
+            return totals;
+        }
+        List<Object[]> rows = collectionRepository.sumActiveAmountsByContractIds(contractIds);
+        if (rows != null) {
+            for (Object[] row : rows) {
+                if (row != null && row.length >= 2 && row[0] instanceof Number id && row[1] instanceof Number amount) {
+                    totals.put(id.longValue(), amount.doubleValue());
+                }
+            }
+        }
+        return totals;
+    }
+
+    private PaymentCollectionResponseDTO toResponseDTO(PaymentCollection pc, Map<Long, Double> activeTotalsByContract) {
+        PaymentCollectionResponseDTO dto = new PaymentCollectionResponseDTO();
+        dto.setId(pc.getId());
+        if (pc.getProject() != null) {
+            dto.setProjectId(pc.getProject().getId());
+            dto.setProjectName(pc.getProject().getName());
+        }
+        if (pc.getProjectContract() != null) {
+            ProjectContract contract = pc.getProjectContract();
+            dto.setContractId(contract.getId());
+            dto.setContractName(contract.getName());
+            dto.setContractClientName(contract.getClientName());
+            dto.setContractAmount(contract.getAmount());
+            dto.setContractStatus(contract.getStatus());
+            dto.setLegacyUnlinked(false);
+            double activeSum = activeTotalsByContract.getOrDefault(contract.getId(), 0.0);
+            dto.setOverCollected(contract.getAmount() != null && activeSum > contract.getAmount() + 1e-6);
+        } else {
+            dto.setLegacyUnlinked(true);
+            dto.setOverCollected(false);
+        }
+        dto.setAmount(pc.getAmount());
+        dto.setCollectionDate(toLocalDate(pc.getCollectionDate()));
+        dto.setCollectionMethod(pc.getCollectionMethod());
+        dto.setPaymentReference(pc.getPaymentReference());
+        dto.setStatus(pc.getStatus() != null ? pc.getStatus() : "RECORDED");
+        dto.setVoided(isVoided(pc));
+        dto.setRemarks(pc.getRemarks());
+        if (pc.getRecordedBy() != null) {
+            dto.setRecordedById(pc.getRecordedBy().getId());
+            dto.setRecordedByName(displayName(pc.getRecordedBy()));
+        }
+        dto.setRecordTime(pc.getRecordTime());
+        dto.setVoidReason(pc.getVoidReason());
+        if (pc.getVoidedBy() != null) {
+            dto.setVoidedById(pc.getVoidedBy().getId());
+            dto.setVoidedByName(displayName(pc.getVoidedBy()));
+        }
+        dto.setVoidTime(pc.getVoidTime());
+        return dto;
+    }
+
+    private String displayName(User user) {
+        if (user.getRealName() != null && !user.getRealName().isBlank()) {
+            return user.getRealName();
+        }
+        return user.getUsername();
+    }
+
+    private LocalDate toLocalDate(Date date) {
+        if (date == null) {
+            return null;
+        }
+        if (date instanceof java.sql.Date sqlDate) {
+            return sqlDate.toLocalDate();
+        }
+        return date.toInstant().atZone(ZoneId.systemDefault()).toLocalDate();
+    }
+
+    private YearMonth parseYearMonth(String value, YearMonth fallback) {
+        if (value == null || value.isBlank()) {
+            return fallback;
+        }
+        return YearMonth.parse(value.trim());
+    }
+
+    private String trimToNull(String value) {
+        if (value == null) {
+            return null;
+        }
+        String trimmed = value.trim();
+        return trimmed.isEmpty() ? null : trimmed;
+    }
+
+    private record ValidatedCollectionInput(Project project, ProjectContract contract,
+                                            Double amount, LocalDate collectionDate) {
     }
 
     // 回款记录管理
@@ -83,18 +588,7 @@ public class PaymentCollectionServiceImpl implements PaymentCollectionService {
     @Override
     @Transactional
     public void deleteCollection(Long id) {
-        PaymentCollection collection = collectionRepository.findById(id)
-                .orElseThrow(() -> new EntityNotFoundException("Payment collection not found"));
-        
-        // 解除与计划项的关联
-        List<PaymentCollectionPlanItem> planItems = planItemRepository.findByCollectionId(id);
-        for (PaymentCollectionPlanItem item : planItems) {
-            item.setCollection(null);
-            item.setStatus("未收款");
-            planItemRepository.save(item);
-        }
-        
-        collectionRepository.delete(collection);
+        throw new IllegalStateException("回款记录不允许物理删除，请使用作废功能");
     }
 
     @Override

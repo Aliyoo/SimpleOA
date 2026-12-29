@@ -157,7 +157,7 @@ const moduleEntries = computed(() =>
     },
     {
       title: '回款管理',
-      description: '进入回款模块查看回款与收款记录；合同级联动待 P2 统一。',
+      description: '进入回款台账按合同维护回款、查看月度看板与计划回款提醒。',
       routeName: 'PaymentManagement',
       permission: 'payment:view'
     },

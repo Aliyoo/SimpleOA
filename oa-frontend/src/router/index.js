@@ -74,6 +74,12 @@ const router = createRouter({
           meta: { requiresAuth: true, pageTitle: '回款管理' }
         },
         {
+          path: 'project-report-dashboard',
+          name: 'ProjectReportDashboard',
+          component: () => import('@/views/reports/ProjectReportDashboard.vue'),
+          meta: { requiresAuth: true, pageTitle: '项目人力与报销报表' }
+        },
+        {
           path: 'budget-management',
           name: 'BudgetManagement',
           component: () => import('@/views/BudgetManagement.vue'),
@@ -340,6 +346,7 @@ const routePermissionMap = {
   Tasks: 'task:view',
   OutsourcingManagement: 'outsourcing:view',
   PaymentManagement: 'payment:view',
+  ProjectReportDashboard: 'budget:view',
   BudgetManagement: 'budget:view',
   BudgetExpenseManagement: 'budget:expense:view',
   PerformanceManagement: 'performance:view',

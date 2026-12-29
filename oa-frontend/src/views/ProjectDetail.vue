@@ -162,6 +162,13 @@ const moduleEntries = computed(() =>
       permission: 'payment:view'
     },
     {
+      title: '人力与报销报表',
+      description: '查看本项目工时人力估算成本与已批准报销分类汇总，并支持导出 Excel。',
+      routeName: 'ProjectReportDashboard',
+      permission: 'budget:view',
+      query: { projectId: project.value?.id }
+    },
+    {
       title: '合同维护',
       description: '查看项目合同、验收节点与付款条件；财务或管理员可维护。',
       anchor: 'contracts',
@@ -178,7 +185,7 @@ const openEntry = (entry) => {
     return
   }
   if (entry.routeName && canOpenEntry(entry)) {
-    router.push({ name: entry.routeName })
+    router.push({ name: entry.routeName, ...(entry.query ? { query: entry.query } : {}) })
   }
 }
 

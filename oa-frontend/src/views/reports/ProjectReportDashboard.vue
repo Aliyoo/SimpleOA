@@ -28,6 +28,14 @@
           </el-form-item>
           <el-form-item>
             <el-button type="primary" @click="fetchData" :disabled="!selectedProjectId || !dateRange">查询分析</el-button>
+            <el-button
+              type="success"
+              :loading="exporting"
+              :disabled="!selectedProjectId || !dateRange"
+              @click="exportExcel"
+            >
+              导出 Excel
+            </el-button>
           </el-form-item>
         </el-form>
       </div>
@@ -44,7 +52,10 @@
             <el-card class="summary-card hr-summary">
               <div class="card-title">总人力投入工时</div>
               <div class="card-value">{{ hrReport.totalHours?.toFixed(1) || 0 }} 小时</div>
-              <div class="card-desc">估算人力成本: ￥{{ hrReport.totalEstimatedCost?.toFixed(2) || 0 }}</div>
+              <div class="card-desc">
+                估算人力成本: ￥{{ hrReport.totalEstimatedCost?.toFixed(2) || 0 }}
+                <span v-if="hrReport.hourlyRate">（参考时薪 ￥{{ hrReport.hourlyRate }}/小时）</span>
+              </div>
             </el-card>
           </el-col>
           <el-col :span="12">
@@ -111,15 +122,16 @@
 
 <script setup>
 import { ref, computed, onMounted } from 'vue'
+import { useRoute } from 'vue-router'
 import api from '@/utils/axios'
 import { ElMessage } from 'element-plus'
-import { useUserStore } from '@/stores/user'
 import { Loading } from '@element-plus/icons-vue'
 import { formatRoleLabel } from '@/utils/displayNames'
 
-const userStore = useUserStore()
+const route = useRoute()
 const projectList = ref([])
 const selectedProjectId = ref(null)
+const exporting = ref(false)
 
 // 默认取最近这一个月
 const end = new Date()
@@ -156,12 +168,46 @@ const formattedCategorySummary = computed(() => {
 const fetchProjects = async () => {
   try {
     const res = await api.get('/api/projects')
-    projectList.value = res.data
-    if(projectList.value.length > 0) {
-        selectedProjectId.value = projectList.value[0].id
+    projectList.value = Array.isArray(res.data) ? res.data : []
+    const queryProjectId = route?.query?.projectId ? Number(route.query.projectId) : null
+    if (queryProjectId && projectList.value.some((p) => p.id === queryProjectId)) {
+      selectedProjectId.value = queryProjectId
+      await fetchData()
+    } else if (projectList.value.length > 0) {
+      selectedProjectId.value = projectList.value[0].id
     }
   } catch (err) {
     ElMessage.error('获取项目列表失败')
+  }
+}
+
+const exportExcel = async () => {
+  if (!selectedProjectId.value || !dateRange.value) {
+    ElMessage.warning('请选择项目和日期区间')
+    return
+  }
+  exporting.value = true
+  try {
+    const response = await api.get(
+      `/api/reports/project/${selectedProjectId.value}/export?startDate=${dateRange.value[0]}&endDate=${dateRange.value[1]}`,
+      { responseType: 'blob' }
+    )
+    const blob = new Blob([response.data], {
+      type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+    })
+    const url = window.URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = `项目人力与报销报表_${dateRange.value[0]}_${dateRange.value[1]}.xlsx`
+    document.body.appendChild(link)
+    link.click()
+    document.body.removeChild(link)
+    window.URL.revokeObjectURL(url)
+    ElMessage.success('报表导出成功')
+  } catch (err) {
+    ElMessage.error(err.response?.data?.message || '导出报表失败')
+  } finally {
+    exporting.value = false
   }
 }
 

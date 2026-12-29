@@ -3,6 +3,7 @@ package com.example.simpleoa.config;
 import com.example.simpleoa.controller.BudgetController;
 import com.example.simpleoa.controller.PaymentController;
 import com.example.simpleoa.controller.ProjectContractController;
+import com.example.simpleoa.controller.ProjectReportController;
 import com.example.simpleoa.controller.ReimbursementController;
 import com.example.simpleoa.controller.SystemConfigController;
 import com.example.simpleoa.security.JwtTokenProvider;
@@ -10,6 +11,7 @@ import com.example.simpleoa.service.BudgetService;
 import com.example.simpleoa.service.PaymentService;
 import com.example.simpleoa.service.ProjectContractService;
 import com.example.simpleoa.service.ProjectPermissionEvaluator;
+import com.example.simpleoa.service.ProjectReportService;
 import com.example.simpleoa.service.ProjectService;
 import com.example.simpleoa.service.ReimbursementService;
 import com.example.simpleoa.service.SystemConfigService;
@@ -31,7 +33,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@WebMvcTest({ PaymentController.class, SystemConfigController.class, BudgetController.class, ReimbursementController.class, ProjectContractController.class })
+@WebMvcTest({ PaymentController.class, SystemConfigController.class, BudgetController.class, ReimbursementController.class, ProjectContractController.class, ProjectReportController.class })
 @Import(SecurityConfig.class)
 class SecurityConfigAuthorizationTest {
 
@@ -64,6 +66,9 @@ class SecurityConfigAuthorizationTest {
 
     @MockBean
     private ProjectPermissionEvaluator projectPermissionEvaluator;
+
+    @MockBean
+    private ProjectReportService projectReportService;
 
     @Test
     @WithMockUser(username = "employee", roles = {"USER"})
@@ -204,6 +209,36 @@ class SecurityConfigAuthorizationTest {
                 .andExpect(status().isForbidden());
 
         verifyNoInteractions(reimbursementService);
+    }
+
+    @Test
+    @WithMockUser(username = "employee", roles = {"USER"})
+    void employeeCannotAccessProjectReports() throws Exception {
+        mockMvc.perform(get("/api/reports/project/1/hr-cost"))
+                .andExpect(status().isForbidden());
+
+        verifyNoInteractions(projectReportService);
+    }
+
+    @Test
+    void financeCanAccessProjectReports() throws Exception {
+        com.example.simpleoa.model.Role financeRole = new com.example.simpleoa.model.Role();
+        financeRole.setName("ROLE_FINANCE");
+        com.example.simpleoa.model.User finance = new com.example.simpleoa.model.User();
+        finance.setId(2L);
+        finance.setUsername("finance");
+        finance.setRoles(List.of(financeRole));
+
+        when(projectReportService.getProjectHrCostReport(
+                org.mockito.ArgumentMatchers.eq(1L),
+                org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.any()))
+                .thenReturn(java.util.Map.of("totalHours", 0.0));
+
+        mockMvc.perform(get("/api/reports/project/1/hr-cost")
+                        .with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user(finance)))
+                .andExpect(status().isOk());
     }
 
 }

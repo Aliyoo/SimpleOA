@@ -9,6 +9,9 @@
           </el-button>
         </div>
         <div class="oa-page-toolbar-right">
+          <el-button v-if="budget.project?.id" type="primary" plain @click="goProjectReport">
+            查看人力与报销报表
+          </el-button>
           <el-button @click="handleEdit">编辑预算</el-button>
           <el-button type="danger" @click="handleDelete">删除预算</el-button>
         </div>
@@ -19,235 +22,487 @@
       </div>
 
       <div v-else-if="budget.id" class="detail-content">
-      <!-- 基本信息 -->
-      <div class="info-card oa-section-card">
-        <div class="oa-section-header">
-          <h3 class="oa-section-title">基本信息</h3>
-          <el-tag :type="getBudgetStatusType(budget.status)">
-            {{ getBudgetStatusText(budget.status) }}
-          </el-tag>
-        </div>
+        <!-- 基本信息 -->
+        <div class="info-card oa-section-card">
+          <div class="oa-section-header">
+            <h3 class="oa-section-title">基本信息</h3>
+            <el-tag :type="getBudgetStatusType(budget.status)">
+              {{ getBudgetStatusText(budget.status) }}
+            </el-tag>
+          </div>
 
-        <el-row :gutter="20">
-          <el-col :span="8">
-            <div class="info-item">
-              <label>预算名称：</label>
-              <span>{{ budget.name }}</span>
-            </div>
-          </el-col>
-          <el-col :span="8">
-            <div class="info-item">
-              <label>所属项目：</label>
-              <span>{{ budget.project?.name || 'N/A' }}</span>
-            </div>
-          </el-col>
-          <el-col :span="8">
-            <div class="info-item">
-              <label>创建人：</label>
-              <span>{{ budget.createdBy?.name || 'N/A' }}</span>
-            </div>
-          </el-col>
-        </el-row>
-
-        <el-row :gutter="20">
-          <el-col :span="8">
-            <div class="info-item">
-              <label>开始日期：</label>
-              <span>{{ formatDate(budget.startDate) }}</span>
-            </div>
-          </el-col>
-          <el-col :span="8">
-            <div class="info-item">
-              <label>结束日期：</label>
-              <span>{{ formatDate(budget.endDate) }}</span>
-            </div>
-          </el-col>
-          <el-col :span="8">
-            <div class="info-item">
-              <label>创建时间：</label>
-              <span>{{ formatDateTime(budget.createTime) }}</span>
-            </div>
-          </el-col>
-        </el-row>
-
-        <el-row v-if="budget.description">
-          <el-col :span="24">
-            <div class="info-item">
-              <label>预算描述：</label>
-              <p class="description">{{ budget.description }}</p>
-            </div>
-          </el-col>
-        </el-row>
-      </div>
-
-      <!-- 预算统计 -->
-      <div class="stats-card oa-section-card">
-        <div class="oa-section-header">
-          <h3 class="oa-section-title">预算统计</h3>
-        </div>
-
-        <el-row :gutter="20">
-          <el-col :span="6">
-            <div class="stat-item">
-              <div class="stat-value">{{ formatCurrency(budget.totalAmount) }}</div>
-              <div class="stat-label">总预算</div>
-            </div>
-          </el-col>
-          <el-col :span="6">
-            <div class="stat-item">
-              <div class="stat-value">{{ formatCurrency(budget.usedAmount || 0) }}</div>
-              <div class="stat-label">已使用</div>
-            </div>
-          </el-col>
-          <el-col :span="6">
-            <div class="stat-item">
-              <div class="stat-value">
-                {{
-                  formatCurrency(
-                    budget.remainingAmount != null
-                      ? budget.remainingAmount
-                      : budget.totalAmount - (budget.usedAmount || 0)
-                  )
-                }}
+          <el-row :gutter="20">
+            <el-col :span="8">
+              <div class="info-item">
+                <label>预算名称：</label>
+                <span>{{ budget.name }}</span>
               </div>
-              <div class="stat-label">剩余金额</div>
-            </div>
-          </el-col>
-          <el-col :span="6">
-            <div class="stat-item">
-              <div class="stat-value">{{ calculateUsagePercentage(budget) }}%</div>
-              <div class="stat-label">使用率</div>
-            </div>
-          </el-col>
-        </el-row>
+            </el-col>
+            <el-col :span="8">
+              <div class="info-item">
+                <label>所属项目：</label>
+                <span>{{ budget.project?.name || 'N/A' }}</span>
+              </div>
+            </el-col>
+            <el-col :span="8">
+              <div class="info-item">
+                <label>创建人：</label>
+                <span>{{ budget.createdBy?.realName || budget.createdBy?.name || budget.createdBy?.username || 'N/A' }}</span>
+              </div>
+            </el-col>
+          </el-row>
 
-        <div class="usage-progress">
-          <el-progress
-            :percentage="calculateUsagePercentage(budget)"
-            :status="getProgressStatus(budget)"
-            :stroke-width="20"
-          />
+          <el-row :gutter="20">
+            <el-col :span="8">
+              <div class="info-item">
+                <label>开始日期：</label>
+                <span>{{ formatDate(budget.startDate) }}</span>
+              </div>
+            </el-col>
+            <el-col :span="8">
+              <div class="info-item">
+                <label>结束日期：</label>
+                <span>{{ formatDate(budget.endDate) }}</span>
+              </div>
+            </el-col>
+            <el-col :span="8">
+              <div class="info-item">
+                <label>创建时间：</label>
+                <span>{{ formatDateTime(budget.createTime) }}</span>
+              </div>
+            </el-col>
+          </el-row>
+
+          <el-row v-if="budget.description">
+            <el-col :span="24">
+              <div class="info-item">
+                <label>预算描述：</label>
+                <p class="description">{{ budget.description }}</p>
+              </div>
+            </el-col>
+          </el-row>
         </div>
-      </div>
 
-      <!-- 预算项目 -->
-      <el-card class="items-card">
-        <template #header>
-          <div class="card-header">
-            <span>预算项目</span>
-            <el-button type="primary" size="small" @click="handleAddItem"> 添加项目 </el-button>
+        <!-- 预算统计 -->
+        <div class="stats-card oa-section-card">
+          <div class="oa-section-header">
+            <h3 class="oa-section-title">预算统计</h3>
           </div>
-        </template>
 
-        <BaseTable :data="budgetItems" :columns="itemColumns" :show-pagination="false">
-          <template #amount="{ row }">
-            {{ formatCurrency(row.amount) }}
-          </template>
-          <template #usedAmount="{ row }">
-            {{ formatCurrency(row.usedAmount || 0) }}
-          </template>
-          <template #remainingAmount="{ row }">
-            {{ formatCurrency(row.remainingAmount || row.amount) }}
-          </template>
-          <template #usage="{ row }">
-            <el-progress :percentage="calculateItemUsagePercentage(row)" :status="getItemProgressStatus(row)" :show-text="false" />
-            <div class="progress-text">{{ calculateItemUsagePercentage(row) }}%</div>
-          </template>
-          <template #status="{ row }">
-            <el-tag :type="getItemStatusType(row.status)">
-              {{ row.status }}
-            </el-tag>
-          </template>
-          <template #action="{ row }">
-            <el-button size="small" @click="handleItemDetail(row)">详情</el-button>
-            <el-button size="small" type="primary" @click="handleEditItem(row)">编辑</el-button>
-            <el-button size="small" type="danger" @click="handleDeleteItem(row)">删除</el-button>
-          </template>
-        </BaseTable>
-      </el-card>
+          <el-row :gutter="20">
+            <el-col :span="6">
+              <div class="stat-item">
+                <div class="stat-value">{{ formatCurrency(budget.totalAmount) }}</div>
+                <div class="stat-label">总预算</div>
+              </div>
+            </el-col>
+            <el-col :span="6">
+              <div class="stat-item">
+                <div class="stat-value">{{ formatCurrency(budget.usedAmount || 0) }}</div>
+                <div class="stat-label">已使用</div>
+              </div>
+            </el-col>
+            <el-col :span="6">
+              <div class="stat-item">
+                <div class="stat-value">
+                  {{
+                    formatCurrency(
+                      budget.remainingAmount != null
+                        ? budget.remainingAmount
+                        : budget.totalAmount - (budget.usedAmount || 0)
+                    )
+                  }}
+                </div>
+                <div class="stat-label">剩余金额</div>
+              </div>
+            </el-col>
+            <el-col :span="6">
+              <div class="stat-item">
+                <div class="stat-value">{{ calculateUsagePercentage(budget) }}%</div>
+                <div class="stat-label">使用率</div>
+              </div>
+            </el-col>
+          </el-row>
 
-      <!-- 支出记录 -->
-      <el-card class="expenses-card">
-        <template #header>
-          <div class="card-header">
-            <span>支出记录</span>
-            <el-button type="primary" size="small" @click="handleAddExpense"> 添加支出 </el-button>
+          <div class="usage-progress">
+            <el-progress
+              :percentage="calculateUsagePercentage(budget)"
+              :status="getProgressStatus(budget)"
+              :stroke-width="20"
+            />
           </div>
-        </template>
+        </div>
 
-        <BaseTable :data="budgetExpenses" :columns="expenseColumns" :show-pagination="false">
-          <template #expenseDate="{ row }">
-            {{ formatDate(row.expenseDate) }}
+        <!-- 项目协同参考（只读，非阻塞加载） -->
+        <el-card v-if="budget.project?.id" class="synergy-card">
+          <template #header>
+            <div class="card-header">
+              <span>项目协同参考（只读）</span>
+              <el-button size="small" type="primary" plain @click="goProjectReport">查看人力与报销报表</el-button>
+            </div>
           </template>
-          <template #amount="{ row }">
-            {{ formatCurrency(row.amount) }}
-          </template>
-          <template #status="{ row }">
-            <el-tag :type="getExpenseStatusType(row.status)">
-              {{ row.status || '正常' }}
-            </el-tag>
-          </template>
-          <template #action="{ row }">
-            <el-button size="small" @click="handleExpenseDetail(row)">详情</el-button>
-            <el-button size="small" type="primary" @click="handleEditExpense(row)">编辑</el-button>
-            <el-button size="small" type="danger" @click="handleDeleteExpense(row)">删除</el-button>
-          </template>
-        </BaseTable>
-      </el-card>
+          <el-row :gutter="20">
+            <el-col :span="8">
+              <div class="synergy-item">
+                <div class="synergy-label">项目累计工时</div>
+                <div class="synergy-value">
+                  {{ projectRef.totalHours != null ? `${Number(projectRef.totalHours).toFixed(1)} 小时` : '-' }}
+                </div>
+              </div>
+            </el-col>
+            <el-col :span="8">
+              <div class="synergy-item">
+                <div class="synergy-label">已签合同总额</div>
+                <div class="synergy-value">
+                  {{ projectRef.signedContractAmount != null ? formatCurrency(projectRef.signedContractAmount) : '-' }}
+                </div>
+              </div>
+            </el-col>
+            <el-col :span="8">
+              <div class="synergy-item">
+                <div class="synergy-label">累计有效回款额</div>
+                <div class="synergy-value">
+                  {{ projectRef.collectedAmount != null ? formatCurrency(projectRef.collectedAmount) : '-' }}
+                </div>
+              </div>
+            </el-col>
+          </el-row>
+        </el-card>
 
-      <!-- 预警记录 -->
-      <el-card v-if="budgetAlerts.length > 0" class="alerts-card">
-        <template #header>
-          <span>预警记录</span>
-        </template>
+        <!-- 预算项目 -->
+        <el-card class="items-card">
+          <template #header>
+            <div class="card-header">
+              <span>预算项目</span>
+              <el-button type="primary" size="small" @click="handleAddItem"> 添加项目 </el-button>
+            </div>
+          </template>
 
-        <BaseTable :data="budgetAlerts" :columns="alertColumns" :show-pagination="false">
-          <template #alertDate="{ row }">
-            {{ formatDateTime(row.alertDate) }}
+          <BaseTable :data="budgetItems" :columns="itemColumns" :show-pagination="false">
+            <template #amount="{ row }">
+              {{ formatCurrency(row.amount) }}
+            </template>
+            <template #usedAmount="{ row }">
+              {{ formatCurrency(row.usedAmount || 0) }}
+            </template>
+            <template #remainingAmount="{ row }">
+              {{ formatCurrency(row.remainingAmount != null ? row.remainingAmount : row.amount) }}
+            </template>
+            <template #usage="{ row }">
+              <el-progress
+                :percentage="calculateItemUsagePercentage(row)"
+                :status="getItemProgressStatus(row)"
+                :show-text="false"
+              />
+              <div class="progress-text">{{ calculateItemUsagePercentage(row) }}%</div>
+            </template>
+            <template #status="{ row }">
+              <el-tag :type="getItemStatusType(row.status)">
+                {{ row.status }}
+              </el-tag>
+            </template>
+            <template #action="{ row }">
+              <el-button size="small" @click="handleItemDetail(row)">详情</el-button>
+              <el-button size="small" type="primary" @click="handleEditItem(row)">编辑</el-button>
+              <el-button size="small" type="danger" @click="handleDeleteItem(row)">删除</el-button>
+            </template>
+          </BaseTable>
+        </el-card>
+
+        <!-- 支出记录 -->
+        <el-card class="expenses-card">
+          <template #header>
+            <div class="card-header">
+              <span>支出记录</span>
+              <el-button type="primary" size="small" @click="handleAddExpense"> 添加支出 </el-button>
+            </div>
           </template>
-          <template #alertLevel="{ row }">
-            <el-tag :type="getAlertLevelType(row.alertLevel)">
-              {{ row.alertLevel }}
-            </el-tag>
+
+          <BaseTable :data="budgetExpenses" :columns="expenseColumns" :show-pagination="false">
+            <template #expenseDate="{ row }">
+              {{ formatDate(row.expenseDate) }}
+            </template>
+            <template #amount="{ row }">
+              {{ formatCurrency(row.amount) }}
+            </template>
+            <template #status="{ row }">
+              <el-tag :type="getExpenseStatusType(row.status)">
+                {{ row.status || '正常' }}
+              </el-tag>
+            </template>
+            <template #action="{ row }">
+              <el-button size="small" @click="handleExpenseDetail(row)">详情</el-button>
+              <el-button size="small" type="primary" @click="handleEditExpense(row)">编辑</el-button>
+              <el-button size="small" type="danger" @click="handleDeleteExpense(row)">删除</el-button>
+            </template>
+          </BaseTable>
+        </el-card>
+
+        <!-- 预警记录 -->
+        <el-card v-if="budgetAlerts.length > 0" class="alerts-card">
+          <template #header>
+            <span>预警记录</span>
           </template>
-          <template #status="{ row }">
-            <el-tag :type="getAlertStatusType(row.status)">
-              {{ row.status || '未处理' }}
-            </el-tag>
-          </template>
-          <template #action="{ row }">
-            <el-button v-if="row.status !== '已解决'" size="small" type="success" @click="handleResolveAlert(row)">
-              标记解决
-            </el-button>
-          </template>
-        </BaseTable>
-      </el-card>
+
+          <BaseTable :data="budgetAlerts" :columns="alertColumns" :show-pagination="false">
+            <template #alertDate="{ row }">
+              {{ formatDateTime(row.alertDate) }}
+            </template>
+            <template #alertLevel="{ row }">
+              <el-tag :type="getAlertLevelType(row.alertLevel)">
+                {{ row.alertLevel }}
+              </el-tag>
+            </template>
+            <template #status="{ row }">
+              <el-tag :type="getAlertStatusType(row.status)">
+                {{ row.status || '未处理' }}
+              </el-tag>
+            </template>
+            <template #action="{ row }">
+              <el-button v-if="row.status !== '已解决'" size="small" type="success" @click="handleResolveAlert(row)">
+                标记解决
+              </el-button>
+            </template>
+          </BaseTable>
+        </el-card>
       </div>
 
       <div v-else class="no-data">
         <el-empty description="预算不存在或已被删除" />
       </div>
+
+      <!-- 预算项目新增/编辑弹窗 -->
+      <el-dialog
+        v-model="itemDialogVisible"
+        :title="editingItemId ? '编辑预算项目' : '添加预算项目'"
+        width="520px"
+        destroy-on-close
+      >
+        <el-form ref="itemFormRef" :model="itemForm" :rules="itemRules" label-width="96px">
+          <el-form-item label="项目名称" prop="name">
+            <el-input v-model="itemForm.name" placeholder="请输入预算项目名称" />
+          </el-form-item>
+          <el-form-item label="费用类别" prop="category">
+            <el-select
+              v-model="itemForm.category"
+              filterable
+              allow-create
+              default-first-option
+              placeholder="请选择或输入类别"
+              style="width: 100%"
+            >
+              <el-option v-for="cat in itemCategories" :key="cat" :label="cat" :value="cat" />
+            </el-select>
+          </el-form-item>
+          <el-form-item label="预算金额" prop="amount">
+            <el-input-number v-model="itemForm.amount" :min="0.01" :precision="2" :controls="false" style="width: 100%" />
+          </el-form-item>
+          <el-form-item label="状态" prop="status">
+            <el-select v-model="itemForm.status" style="width: 100%">
+              <el-option label="活跃" value="活跃" />
+              <el-option label="暂停" value="暂停" />
+              <el-option label="已完成" value="已完成" />
+            </el-select>
+          </el-form-item>
+          <el-form-item label="描述" prop="description">
+            <el-input v-model="itemForm.description" type="textarea" :rows="3" placeholder="可选" />
+          </el-form-item>
+        </el-form>
+        <template #footer>
+          <el-button @click="itemDialogVisible = false">取消</el-button>
+          <el-button type="primary" :loading="itemSubmitting" @click="submitItemForm">保存</el-button>
+        </template>
+      </el-dialog>
+
+      <!-- 预算项目详情弹窗 -->
+      <el-dialog v-model="itemDetailVisible" title="预算项目详情" width="520px">
+        <el-descriptions v-if="activeItem" :column="2" border>
+          <el-descriptions-item label="项目名称">{{ activeItem.name || '-' }}</el-descriptions-item>
+          <el-descriptions-item label="费用类别">{{ activeItem.category || '-' }}</el-descriptions-item>
+          <el-descriptions-item label="预算金额">{{ formatCurrency(activeItem.amount) }}</el-descriptions-item>
+          <el-descriptions-item label="已使用">{{ formatCurrency(activeItem.usedAmount || 0) }}</el-descriptions-item>
+          <el-descriptions-item label="剩余金额">
+            {{ formatCurrency(activeItem.remainingAmount != null ? activeItem.remainingAmount : activeItem.amount) }}
+          </el-descriptions-item>
+          <el-descriptions-item label="状态">{{ activeItem.status || '-' }}</el-descriptions-item>
+          <el-descriptions-item label="描述" :span="2">{{ activeItem.description || '-' }}</el-descriptions-item>
+        </el-descriptions>
+      </el-dialog>
+
+      <!-- 支出新增/编辑弹窗 -->
+      <el-dialog
+        v-model="expenseDialogVisible"
+        :title="editingExpenseId ? '编辑支出记录' : '添加支出记录'"
+        width="540px"
+        destroy-on-close
+      >
+        <el-form ref="expenseFormRef" :model="expenseForm" :rules="expenseRules" label-width="96px">
+          <el-form-item label="支出日期" prop="expenseDate">
+            <el-date-picker
+              v-model="expenseForm.expenseDate"
+              type="date"
+              value-format="YYYY-MM-DD"
+              format="YYYY-MM-DD"
+              placeholder="选择支出日期"
+              style="width: 100%"
+            />
+          </el-form-item>
+          <el-form-item label="支出类型" prop="expenseType">
+            <el-select
+              v-model="expenseForm.expenseType"
+              filterable
+              allow-create
+              default-first-option
+              placeholder="请选择或输入类型"
+              style="width: 100%"
+            >
+              <el-option v-for="cat in itemCategories" :key="cat" :label="cat" :value="cat" />
+            </el-select>
+          </el-form-item>
+          <el-form-item label="支出金额" prop="amount">
+            <el-input-number v-model="expenseForm.amount" :min="0.01" :precision="2" :controls="false" style="width: 100%" />
+          </el-form-item>
+          <el-form-item label="对应预算项" prop="budgetItemId">
+            <el-select v-model="expenseForm.budgetItemId" clearable placeholder="可选" style="width: 100%">
+              <el-option v-for="item in budgetItems" :key="item.id" :label="item.name" :value="item.id" />
+            </el-select>
+          </el-form-item>
+          <el-form-item label="参考编号" prop="referenceNumber">
+            <el-input v-model="expenseForm.referenceNumber" placeholder="可选，如报销单号/发票号" />
+          </el-form-item>
+          <el-form-item label="状态" prop="status">
+            <el-select v-model="expenseForm.status" style="width: 100%">
+              <el-option label="正常" value="正常" />
+              <el-option label="待审核" value="待审核" />
+              <el-option label="已驳回" value="已驳回" />
+            </el-select>
+          </el-form-item>
+          <el-form-item label="支出说明" prop="description">
+            <el-input v-model="expenseForm.description" type="textarea" :rows="3" placeholder="可选" />
+          </el-form-item>
+        </el-form>
+        <template #footer>
+          <el-button @click="expenseDialogVisible = false">取消</el-button>
+          <el-button type="primary" :loading="expenseSubmitting" @click="submitExpenseForm">保存</el-button>
+        </template>
+      </el-dialog>
+
+      <!-- 支出详情弹窗 -->
+      <el-dialog v-model="expenseDetailVisible" title="支出记录详情" width="520px">
+        <el-descriptions v-if="activeExpense" :column="2" border>
+          <el-descriptions-item label="支出日期">{{ formatDate(activeExpense.expenseDate) }}</el-descriptions-item>
+          <el-descriptions-item label="支出类型">{{ activeExpense.expenseType || '-' }}</el-descriptions-item>
+          <el-descriptions-item label="支出金额">{{ formatCurrency(activeExpense.amount) }}</el-descriptions-item>
+          <el-descriptions-item label="对应项目">{{ activeExpense.budgetItem?.name || '-' }}</el-descriptions-item>
+          <el-descriptions-item label="参考编号">{{ activeExpense.referenceNumber || '-' }}</el-descriptions-item>
+          <el-descriptions-item label="状态">{{ activeExpense.status || '正常' }}</el-descriptions-item>
+          <el-descriptions-item label="记录人">
+            {{
+              activeExpense.recordedBy?.realName ||
+              activeExpense.recordedBy?.name ||
+              activeExpense.recordedBy?.username ||
+              '-'
+            }}
+          </el-descriptions-item>
+          <el-descriptions-item label="记录时间">{{ formatDateTime(activeExpense.recordTime) }}</el-descriptions-item>
+          <el-descriptions-item label="支出说明" :span="2">{{ activeExpense.description || '-' }}</el-descriptions-item>
+        </el-descriptions>
+      </el-dialog>
     </div>
   </div>
 </template>
 
 <script setup>
-import { ref, onMounted, computed } from 'vue'
+import { ref, reactive, onMounted, computed } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { ArrowLeft } from '@element-plus/icons-vue'
-import axios from 'axios'
+import api from '@/utils/axios'
 import BaseTable from '@/components/BaseTable.vue'
+import { useUserStore } from '@/stores/user'
+import { canViewProjectFinancials } from '@/utils/projectFinancials'
 
 const router = useRouter()
 const route = useRoute()
+const userStore = useUserStore()
 
-// 响应式数据
 const loading = ref(true)
 const budget = ref({})
 const budgetItems = ref([])
 const budgetExpenses = ref([])
 const budgetAlerts = ref([])
+
+const projectRef = reactive({
+  totalHours: null,
+  signedContractAmount: null,
+  collectedAmount: null
+})
+
+const itemCategories = ['税费', '分包费用', '实施成本', '差旅费', '设备采购', '其他']
+
+const itemDialogVisible = ref(false)
+const editingItemId = ref(null)
+const itemSubmitting = ref(false)
+const itemFormRef = ref(null)
+const itemForm = reactive({
+  name: '',
+  category: '',
+  amount: null,
+  status: '活跃',
+  description: ''
+})
+const itemRules = {
+  name: [{ required: true, message: '请输入预算项目名称', trigger: 'blur' }],
+  category: [{ required: true, message: '请选择或输入费用类别', trigger: 'change' }],
+  amount: [
+    {
+      required: true,
+      validator: (_rule, value, callback) => {
+        if (value === null || value === undefined || Number(value) <= 0) {
+          callback(new Error('预算金额必须大于0'))
+          return
+        }
+        callback()
+      },
+      trigger: 'change'
+    }
+  ]
+}
+const itemDetailVisible = ref(false)
+const activeItem = ref(null)
+
+const expenseDialogVisible = ref(false)
+const editingExpenseId = ref(null)
+const expenseSubmitting = ref(false)
+const expenseFormRef = ref(null)
+const expenseForm = reactive({
+  expenseDate: '',
+  expenseType: '',
+  amount: null,
+  budgetItemId: null,
+  referenceNumber: '',
+  status: '正常',
+  description: ''
+})
+const expenseRules = {
+  expenseDate: [{ required: true, message: '请选择支出日期', trigger: 'change' }],
+  expenseType: [{ required: true, message: '请选择或输入支出类型', trigger: 'change' }],
+  amount: [
+    {
+      required: true,
+      validator: (_rule, value, callback) => {
+        if (value === null || value === undefined || Number(value) <= 0) {
+          callback(new Error('支出金额必须大于0'))
+          return
+        }
+        callback()
+      },
+      trigger: 'change'
+    }
+  ]
+}
+const expenseDetailVisible = ref(false)
+const activeExpense = ref(null)
 
 const itemColumns = [
   { prop: 'name', label: '项目名称', width: 180 },
@@ -280,25 +535,60 @@ const alertColumns = [
   { prop: 'action', label: '操作', width: 120, slot: 'action' }
 ]
 
-// 计算属性
 const budgetId = computed(() => route.params.id)
 
-// 方法
+const loadProjectSynergyReference = async (project) => {
+  projectRef.totalHours = null
+  projectRef.signedContractAmount = null
+  projectRef.collectedAmount = null
+  if (!project?.id) return
+
+  const tasks = [
+    api
+      .get(`/api/projects/${project.id}/total-hours`)
+      .then((res) => {
+        projectRef.totalHours = res.data ?? 0
+      })
+      .catch(() => {
+        projectRef.totalHours = null
+      })
+  ]
+
+  if (canViewProjectFinancials(userStore.user, project)) {
+    tasks.push(
+      api
+        .get(`/api/projects/${project.id}/contracts`)
+        .then((res) => {
+          const contracts = Array.isArray(res.data) ? res.data : []
+          const signed = contracts.filter((c) => String(c.status || '').toUpperCase() === 'SIGNED')
+          projectRef.signedContractAmount = signed.reduce((sum, c) => sum + Number(c.amount || 0), 0)
+          projectRef.collectedAmount = signed.reduce((sum, c) => sum + Number(c.collectedAmount || 0), 0)
+        })
+        .catch(() => {
+          projectRef.signedContractAmount = null
+          projectRef.collectedAmount = null
+        })
+    )
+  }
+
+  await Promise.allSettled(tasks)
+}
+
 const loadBudgetDetail = async () => {
   loading.value = true
   try {
-    // 并行加载所有相关数据
     const [budgetResponse, itemsResponse, expensesResponse, alertsResponse] = await Promise.all([
-      axios.get(`/api/budgets/${budgetId.value}`),
-      axios.get(`/api/budgets/${budgetId.value}/items`),
-      axios.get(`/api/budgets/${budgetId.value}/expenses`), // 使用预算级别接口而非项目级接口
-      axios.get(`/api/budgets/${budgetId.value}/alerts`)
+      api.get(`/api/budgets/${budgetId.value}`),
+      api.get(`/api/budgets/${budgetId.value}/items`),
+      api.get(`/api/budgets/${budgetId.value}/expenses`),
+      api.get(`/api/budgets/${budgetId.value}/alerts`)
     ])
 
     budget.value = budgetResponse.data
     budgetItems.value = itemsResponse.data
     budgetExpenses.value = expensesResponse.data
     budgetAlerts.value = alertsResponse.data
+    loadProjectSynergyReference(budget.value?.project)
   } catch (error) {
     ElMessage.error('加载预算详情失败')
     console.error('Error loading budget detail:', error)
@@ -312,7 +602,13 @@ const handleBack = () => {
 }
 
 const handleEdit = () => {
-  router.push(`/budget-form/${budgetId.value}`)
+  router.push({ name: 'BudgetEdit', params: { id: budgetId.value } })
+}
+
+const goProjectReport = () => {
+  const projectId = budget.value?.project?.id
+  if (!projectId) return
+  router.push({ name: 'ProjectReportDashboard', query: { projectId } })
 }
 
 const handleDelete = async () => {
@@ -323,30 +619,72 @@ const handleDelete = async () => {
       type: 'warning'
     })
 
-    await axios.delete(`/api/budgets/${budgetId.value}`)
+    await api.delete(`/api/budgets/${budgetId.value}`)
     ElMessage.success('预算删除成功')
     router.push('/budget-management')
   } catch (error) {
     if (error === 'cancel') return
-
     ElMessage.error('删除预算失败')
     console.error('Error deleting budget:', error)
   }
 }
 
 const handleAddItem = () => {
-  // TODO: 跳转到添加预算项目页面
-  ElMessage.info('添加项目功能待实现')
+  editingItemId.value = null
+  itemForm.name = ''
+  itemForm.category = ''
+  itemForm.amount = null
+  itemForm.status = '活跃'
+  itemForm.description = ''
+  itemDialogVisible.value = true
 }
 
 const handleItemDetail = (item) => {
-  // TODO: 显示项目详情
-  ElMessage.info('项目详情功能待实现')
+  activeItem.value = item
+  itemDetailVisible.value = true
 }
 
 const handleEditItem = (item) => {
-  // TODO: 编辑预算项目
-  ElMessage.info('编辑项目功能待实现')
+  editingItemId.value = item.id
+  itemForm.name = item.name || ''
+  itemForm.category = item.category || ''
+  itemForm.amount = item.amount ?? null
+  itemForm.status = item.status || '活跃'
+  itemForm.description = item.description || ''
+  itemDialogVisible.value = true
+}
+
+const submitItemForm = async () => {
+  if (!itemFormRef.value) return
+  try {
+    await itemFormRef.value.validate()
+  } catch {
+    return
+  }
+  itemSubmitting.value = true
+  try {
+    const payload = {
+      name: itemForm.name.trim(),
+      category: itemForm.category,
+      amount: itemForm.amount,
+      status: itemForm.status,
+      description: itemForm.description,
+      budget: { id: Number(budgetId.value) }
+    }
+    if (editingItemId.value) {
+      await api.put(`/api/budgets/items/${editingItemId.value}`, payload)
+      ElMessage.success('预算项目更新成功')
+    } else {
+      await api.post(`/api/budgets/${budgetId.value}/items`, payload)
+      ElMessage.success('预算项目添加成功')
+    }
+    itemDialogVisible.value = false
+    await loadBudgetDetail()
+  } catch (error) {
+    ElMessage.error('保存预算项目失败: ' + (error.response?.data?.message || error.message))
+  } finally {
+    itemSubmitting.value = false
+  }
 }
 
 const handleDeleteItem = async (item) => {
@@ -357,32 +695,79 @@ const handleDeleteItem = async (item) => {
       type: 'warning'
     })
 
-    await axios.delete(`/api/budgets/items/${item.id}`)
+    await api.delete(`/api/budgets/items/${item.id}`)
     ElMessage.success('删除成功')
-
-    // 重新加载数据
     await loadBudgetDetail()
   } catch (error) {
     if (error === 'cancel') return
-
     ElMessage.error('删除失败')
     console.error('Error deleting budget item:', error)
   }
 }
 
 const handleAddExpense = () => {
-  // TODO: 添加支出记录
-  ElMessage.info('添加支出功能待实现')
+  editingExpenseId.value = null
+  expenseForm.expenseDate = new Date().toISOString().slice(0, 10)
+  expenseForm.expenseType = ''
+  expenseForm.amount = null
+  expenseForm.budgetItemId = null
+  expenseForm.referenceNumber = ''
+  expenseForm.status = '正常'
+  expenseForm.description = ''
+  expenseDialogVisible.value = true
 }
 
 const handleExpenseDetail = (expense) => {
-  // TODO: 支出详情
-  ElMessage.info('支出详情功能待实现')
+  activeExpense.value = expense
+  expenseDetailVisible.value = true
 }
 
 const handleEditExpense = (expense) => {
-  // TODO: 编辑支出
-  ElMessage.info('编辑支出功能待实现')
+  editingExpenseId.value = expense.id
+  expenseForm.expenseDate = expense.expenseDate ? String(expense.expenseDate).slice(0, 10) : ''
+  expenseForm.expenseType = expense.expenseType || ''
+  expenseForm.amount = expense.amount ?? null
+  expenseForm.budgetItemId = expense.budgetItem?.id || null
+  expenseForm.referenceNumber = expense.referenceNumber || ''
+  expenseForm.status = expense.status || '正常'
+  expenseForm.description = expense.description || ''
+  expenseDialogVisible.value = true
+}
+
+const submitExpenseForm = async () => {
+  if (!expenseFormRef.value) return
+  try {
+    await expenseFormRef.value.validate()
+  } catch {
+    return
+  }
+  expenseSubmitting.value = true
+  try {
+    const payload = {
+      budgetId: Number(budgetId.value),
+      budgetItemId: expenseForm.budgetItemId || null,
+      expenseDate: expenseForm.expenseDate,
+      expenseType: expenseForm.expenseType,
+      amount: expenseForm.amount,
+      referenceNumber: expenseForm.referenceNumber,
+      status: expenseForm.status,
+      description: expenseForm.description,
+      recordedBy: userStore.user?.id || null
+    }
+    if (editingExpenseId.value) {
+      await api.put(`/api/budgets/expenses/${editingExpenseId.value}`, payload)
+      ElMessage.success('支出记录更新成功')
+    } else {
+      await api.post('/api/budgets/expenses', payload)
+      ElMessage.success('支出记录添加成功')
+    }
+    expenseDialogVisible.value = false
+    await loadBudgetDetail()
+  } catch (error) {
+    ElMessage.error('保存支出记录失败: ' + (error.response?.data?.message || error.message))
+  } finally {
+    expenseSubmitting.value = false
+  }
 }
 
 const handleDeleteExpense = async (expense) => {
@@ -393,14 +778,11 @@ const handleDeleteExpense = async (expense) => {
       type: 'warning'
     })
 
-    await axios.delete(`/api/budgets/expenses/${expense.id}`)
+    await api.delete(`/api/budgets/expenses/${expense.id}`)
     ElMessage.success('删除成功')
-
-    // 重新加载数据
     await loadBudgetDetail()
   } catch (error) {
     if (error === 'cancel') return
-
     ElMessage.error('删除失败')
     console.error('Error deleting budget expense:', error)
   }
@@ -408,21 +790,24 @@ const handleDeleteExpense = async (expense) => {
 
 const handleResolveAlert = async (alert) => {
   try {
-    await ElMessageBox.prompt('请输入解决方案', '标记预警为已解决', {
+    const { value } = await ElMessageBox.prompt('请输入解决方案', '标记预警为已解决', {
       confirmButtonText: '确定',
       cancelButtonText: '取消',
-      inputValidator: (value) => {
-        if (!value) {
+      inputValidator: (input) => {
+        if (!input || !String(input).trim()) {
           return '请输入解决方案'
         }
         return true
       }
     })
 
-    // TODO: 获取当前用户ID
-    const currentUserId = 1 // 临时硬编码，实际应从用户状态获取
+    const currentUserId = userStore.user?.id
+    if (!currentUserId) {
+      ElMessage.error('无法识别当前登录用户')
+      return
+    }
 
-    await axios.post(`/api/budgets/alerts/${alert.id}/resolve`, null, {
+    await api.post(`/api/budgets/alerts/${alert.id}/resolve`, null, {
       params: {
         resolution: value,
         resolvedById: currentUserId
@@ -430,18 +815,14 @@ const handleResolveAlert = async (alert) => {
     })
 
     ElMessage.success('预警已标记为解决')
-
-    // 重新加载数据
     await loadBudgetDetail()
   } catch (error) {
     if (error === 'cancel') return
-
     ElMessage.error('操作失败')
     console.error('Error resolving alert:', error)
   }
 }
 
-// 工具方法
 const formatDate = (date) => {
   if (!date) return 'N/A'
   return new Date(date).toLocaleDateString('zh-CN')
@@ -453,14 +834,13 @@ const formatDateTime = (dateTime) => {
 }
 
 const formatCurrency = (value) => {
-  return value ? `¥${Number(value).toLocaleString('zh-CN', { minimumFractionDigits: 2 })}` : '¥0.00'
+  return value != null ? `¥${Number(value).toLocaleString('zh-CN', { minimumFractionDigits: 2 })}` : '¥0.00'
 }
 
-const calculateUsagePercentage = (budget) => {
-  if (!budget.totalAmount || budget.totalAmount === 0) return 0
-  // 优先使用后端返回的 usedAmount，若没有则本地计算
-  const usedAmount = budget.usedAmount != null ? budget.usedAmount : budget.totalAmount - (budget.remainingAmount || 0)
-  return Math.round((usedAmount / budget.totalAmount) * 100)
+const calculateUsagePercentage = (target) => {
+  if (!target.totalAmount || target.totalAmount === 0) return 0
+  const usedAmount = target.usedAmount != null ? target.usedAmount : target.totalAmount - (target.remainingAmount || 0)
+  return Math.round((usedAmount / target.totalAmount) * 100)
 }
 
 const calculateItemUsagePercentage = (item) => {
@@ -479,12 +859,10 @@ const getBudgetStatusType = (status) => {
   return statusMap[status] || 'default'
 }
 
-const getBudgetStatusText = (status) => {
-  return status || '未知状态'
-}
+const getBudgetStatusText = (status) => status || '未知状态'
 
-const getProgressStatus = (budget) => {
-  const percentage = calculateUsagePercentage(budget)
+const getProgressStatus = (target) => {
+  const percentage = calculateUsagePercentage(target)
   if (percentage >= 90) return 'exception'
   if (percentage >= 75) return 'warning'
   return 'success'
@@ -533,7 +911,6 @@ const getAlertStatusType = (status) => {
   return statusMap[status] || 'warning'
 }
 
-// 生命周期
 onMounted(() => {
   loadBudgetDetail()
 })
@@ -542,29 +919,6 @@ onMounted(() => {
 <style scoped>
 .budget-detail-container {
   padding: 0;
-}
-
-.detail-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 20px;
-}
-
-.header-left {
-  display: flex;
-  align-items: center;
-  gap: 15px;
-}
-
-.header-left h2 {
-  margin: 0;
-  color: #333;
-}
-
-.header-right {
-  display: flex;
-  gap: 10px;
 }
 
 .loading-container {
@@ -627,6 +981,23 @@ onMounted(() => {
 .stat-label {
   opacity: 0.8;
   font-size: 0.9em;
+}
+
+.synergy-item {
+  text-align: center;
+  padding: 8px 0;
+}
+
+.synergy-label {
+  font-size: 13px;
+  color: #909399;
+  margin-bottom: 6px;
+}
+
+.synergy-value {
+  font-size: 18px;
+  font-weight: 600;
+  color: #303133;
 }
 
 .usage-progress {

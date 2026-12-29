@@ -22,6 +22,13 @@ public interface WorkTimeRecordRepository extends JpaRepository<WorkTimeRecord, 
     // 按项目和日期范围查询工时记录
     List<WorkTimeRecord> findByProjectAndDateBetween(Project project, LocalDate startDate, LocalDate endDate);
 
+    @Query("SELECT w FROM WorkTimeRecord w LEFT JOIN FETCH w.user " +
+           "WHERE w.project.id = :projectId AND w.date BETWEEN :startDate AND :endDate")
+    List<WorkTimeRecord> findByProjectIdAndDateBetweenWithUser(
+            @Param("projectId") Long projectId,
+            @Param("startDate") LocalDate startDate,
+            @Param("endDate") LocalDate endDate);
+
     // 按日期范围查询所有工时记录
     List<WorkTimeRecord> findByDateBetween(LocalDate startDate, LocalDate endDate);
 

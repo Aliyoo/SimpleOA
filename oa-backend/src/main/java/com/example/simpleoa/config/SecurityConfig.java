@@ -102,6 +102,9 @@ public class    SecurityConfig {
                 .requestMatchers(HttpMethod.POST, "/api/oa/reimbursement/*/finance-review").hasAnyRole("FINANCE", "ADMIN")
                 .requestMatchers(HttpMethod.GET, "/api/oa/reimbursement/finance-review-pending", "/api/oa/reimbursement/finance-statistics").hasAnyRole("FINANCE", "ADMIN")
 
+                // 项目人力投入与报销统计报表：管理员、财务、部门/项目经理可读
+                .requestMatchers("/api/reports/**").hasAnyRole("ADMIN", "FINANCE", "MANAGER", "PROJECT_MANAGER")
+
                 // 预算写操作：保留读取给报销等登录场景，写操作至少要求管理/财务角色
                 .requestMatchers(HttpMethod.POST, BUDGET_WRITE_PATHS).hasAnyAuthority("budget:edit:all", "ROLE_ADMIN", "ROLE_FINANCE", "ROLE_MANAGER", "ROLE_PROJECT_MANAGER")
                 .requestMatchers(HttpMethod.PUT, BUDGET_WRITE_PATHS).hasAnyAuthority("budget:edit:all", "ROLE_ADMIN", "ROLE_FINANCE", "ROLE_MANAGER", "ROLE_PROJECT_MANAGER")

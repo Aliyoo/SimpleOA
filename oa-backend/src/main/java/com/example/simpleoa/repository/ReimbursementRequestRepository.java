@@ -17,6 +17,18 @@ public interface ReimbursementRequestRepository extends JpaRepository<Reimbursem
 
     long countByProjectId(Long projectId);
 
+    @Query("SELECT DISTINCT r FROM ReimbursementRequest r " +
+           "LEFT JOIN FETCH r.items " +
+           "WHERE r.project.id = :projectId " +
+           "AND r.status = :status " +
+           "AND r.createTime >= :startDateTime " +
+           "AND r.createTime <= :endDateTime")
+    List<ReimbursementRequest> findByProjectIdAndStatusAndCreateTimeBetweenWithItems(
+            @Param("projectId") Long projectId,
+            @Param("status") ReimbursementStatus status,
+            @Param("startDateTime") LocalDateTime startDateTime,
+            @Param("endDateTime") LocalDateTime endDateTime);
+
     /**
      * 查询申请人的报销申请（保留给集成测试等场景使用）。
      * 注意：不要在此类分页查询上叠加 items 集合抓取（EntityGraph/JOIN FETCH），

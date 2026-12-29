@@ -10,6 +10,7 @@ import java.util.List;
 
 @Repository
 public interface PaymentCollectionRepository extends JpaRepository<PaymentCollection, Long> {
+    long countByProjectId(Long projectId);
     List<PaymentCollection> findByProjectId(Long projectId);
     List<PaymentCollection> findByStatus(String status);
     List<PaymentCollection> findByCollectionDateBetween(Date startDate, Date endDate);

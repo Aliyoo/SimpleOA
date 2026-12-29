@@ -15,6 +15,8 @@ import java.util.List;
 
 public interface ReimbursementRequestRepository extends JpaRepository<ReimbursementRequest, Long> {
 
+    long countByProjectId(Long projectId);
+
     /**
      * 查询申请人的报销申请（保留给集成测试等场景使用）。
      * 注意：不要在此类分页查询上叠加 items 集合抓取（EntityGraph/JOIN FETCH），

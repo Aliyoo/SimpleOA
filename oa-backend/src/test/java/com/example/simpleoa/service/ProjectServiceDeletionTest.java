@@ -2,8 +2,12 @@ package com.example.simpleoa.service;
 
 import com.example.simpleoa.model.Project;
 import com.example.simpleoa.model.ProjectStatus;
+import com.example.simpleoa.repository.BudgetRepository;
+import com.example.simpleoa.repository.LeaveRequestRepository;
+import com.example.simpleoa.repository.PaymentCollectionRepository;
 import com.example.simpleoa.repository.ProjectContractRepository;
 import com.example.simpleoa.repository.ProjectRepository;
+import com.example.simpleoa.repository.ReimbursementRequestRepository;
 import com.example.simpleoa.repository.UserRepository;
 import org.junit.jupiter.api.Test;
 
@@ -23,12 +27,20 @@ class ProjectServiceDeletionTest {
     private final WorkTimeService workTimeService = mock(WorkTimeService.class);
     private final ProjectMemberHistoryService memberHistoryService = mock(ProjectMemberHistoryService.class);
     private final ProjectContractRepository contractRepository = mock(ProjectContractRepository.class);
+    private final PaymentCollectionRepository paymentCollectionRepository = mock(PaymentCollectionRepository.class);
+    private final BudgetRepository budgetRepository = mock(BudgetRepository.class);
+    private final ReimbursementRequestRepository reimbursementRequestRepository = mock(ReimbursementRequestRepository.class);
+    private final LeaveRequestRepository leaveRequestRepository = mock(LeaveRequestRepository.class);
     private final ProjectService projectService = new ProjectService(
             projectRepository,
             userRepository,
             workTimeService,
             memberHistoryService,
-            contractRepository
+            contractRepository,
+            paymentCollectionRepository,
+            budgetRepository,
+            reimbursementRequestRepository,
+            leaveRequestRepository
     );
 
     @Test
@@ -41,6 +53,58 @@ class ProjectServiceDeletionTest {
 
         assertEquals(ProjectStatus.CANCELLED, project.getStatus());
         verify(projectRepository).findByIdForUpdate(7L);
+        verify(projectRepository).save(project);
+        verify(projectRepository, never()).delete(project);
+    }
+
+    @Test
+    void deleteProjectSoftCancelsWhenPaymentCollectionsExist() {
+        Project project = project(7L);
+        when(projectRepository.findByIdForUpdate(7L)).thenReturn(Optional.of(project));
+        when(paymentCollectionRepository.countByProjectId(7L)).thenReturn(1L);
+
+        projectService.deleteProject(7L);
+
+        assertEquals(ProjectStatus.CANCELLED, project.getStatus());
+        verify(projectRepository).save(project);
+        verify(projectRepository, never()).delete(project);
+    }
+
+    @Test
+    void deleteProjectSoftCancelsWhenBudgetsExist() {
+        Project project = project(7L);
+        when(projectRepository.findByIdForUpdate(7L)).thenReturn(Optional.of(project));
+        when(budgetRepository.countByProjectId(7L)).thenReturn(1L);
+
+        projectService.deleteProject(7L);
+
+        assertEquals(ProjectStatus.CANCELLED, project.getStatus());
+        verify(projectRepository).save(project);
+        verify(projectRepository, never()).delete(project);
+    }
+
+    @Test
+    void deleteProjectSoftCancelsWhenReimbursementsExist() {
+        Project project = project(7L);
+        when(projectRepository.findByIdForUpdate(7L)).thenReturn(Optional.of(project));
+        when(reimbursementRequestRepository.countByProjectId(7L)).thenReturn(1L);
+
+        projectService.deleteProject(7L);
+
+        assertEquals(ProjectStatus.CANCELLED, project.getStatus());
+        verify(projectRepository).save(project);
+        verify(projectRepository, never()).delete(project);
+    }
+
+    @Test
+    void deleteProjectSoftCancelsWhenLeaveRequestsExist() {
+        Project project = project(7L);
+        when(projectRepository.findByIdForUpdate(7L)).thenReturn(Optional.of(project));
+        when(leaveRequestRepository.countByProjectId(7L)).thenReturn(1L);
+
+        projectService.deleteProject(7L);
+
+        assertEquals(ProjectStatus.CANCELLED, project.getStatus());
         verify(projectRepository).save(project);
         verify(projectRepository, never()).delete(project);
     }

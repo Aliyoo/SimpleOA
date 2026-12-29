@@ -11,6 +11,7 @@ import com.example.simpleoa.service.BudgetService;
 import com.example.simpleoa.service.ProjectMemberHistoryService;
 import com.example.simpleoa.service.ProjectPermissionEvaluator;
 import com.example.simpleoa.service.ProjectService;
+import jakarta.persistence.EntityNotFoundException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -29,7 +30,6 @@ import java.util.Set;
 
 @RestController
 @RequestMapping("/api/projects")
-@CrossOrigin(origins = "*")
 public class ProjectController {
     private static final Logger logger = LoggerFactory.getLogger(ProjectController.class);
 
@@ -108,7 +108,7 @@ public class ProjectController {
     @PostMapping("/{projectId}/members/{userId}")
     public Project addMember(@PathVariable Long projectId, @PathVariable Long userId) {
         requireProjectManagement(projectId);
-        return projectService.addMember(projectId, userId);
+        return projectService.addMember(projectId, userId, getCurrentUser().getId());
     }
 
     @PostMapping("/{projectId}/tasks")
@@ -145,7 +145,7 @@ public class ProjectController {
     @DeleteMapping("/{projectId}/members/{userId}")
     public Project removeMember(@PathVariable Long projectId, @PathVariable Long userId) {
         requireProjectManagement(projectId);
-        return projectService.removeMember(projectId, userId);
+        return projectService.removeMember(projectId, userId, getCurrentUser().getId());
     }
 
     @GetMapping("/{projectId}/members")
@@ -155,6 +155,13 @@ public class ProjectController {
 
     @GetMapping("/{projectId}/expenses")
     public List<BudgetExpense> getExpensesByProject(@PathVariable Long projectId) {
+        Project project = projectService.getProjectById(projectId);
+        if (project == null) {
+            throw new EntityNotFoundException("Project not found");
+        }
+        if (!projectPermissionEvaluator.canViewBudget(getCurrentUser(), project)) {
+            throw new AccessDeniedException("您没有权限查看该项目预算支出");
+        }
         return budgetService.getBudgetExpensesByProject(projectId);
     }
 

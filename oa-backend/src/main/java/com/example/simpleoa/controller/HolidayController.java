@@ -18,7 +18,6 @@ import java.util.Optional;
  */
 @RestController
 @RequestMapping("/api/holidays")
-@CrossOrigin(origins = "*")
 public class HolidayController {
 
     @Autowired

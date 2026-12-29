@@ -30,7 +30,6 @@ import java.util.ArrayList;
  */
 @RestController
 @RequestMapping("/api/leave/annual-rules")
-@CrossOrigin(origins = "*")
 public class AnnualLeaveRuleController {
 
     private static final Logger logger = LoggerFactory.getLogger(AnnualLeaveRuleController.class);

@@ -8,7 +8,10 @@ import com.example.simpleoa.service.WorkTimeService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.Authentication;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.*;
 
 import java.time.LocalDate;
@@ -20,7 +23,6 @@ import java.util.ArrayList;
 
 @RestController
 @RequestMapping("/api/worktime")
-@CrossOrigin(origins = "*")
 public class WorkTimeController {
     private static final Logger log = LoggerFactory.getLogger(WorkTimeController.class);
     private final WorkTimeService workTimeService;
@@ -98,18 +100,18 @@ public class WorkTimeController {
 
     @PutMapping("/approve/{recordId}")
     public WorkTimeRecord approveWorkTime(@PathVariable Long recordId) {
-        return workTimeService.approveWorkTime(recordId);
+        return workTimeService.approveWorkTime(recordId, getCurrentUser());
     }
 
     @PutMapping("/reject/{recordId}")
     public WorkTimeRecord rejectWorkTime(@PathVariable Long recordId, @RequestBody Map<String, String> requestBody) {
         String reason = requestBody.getOrDefault("reason", "未提供原因");
-        return workTimeService.rejectWorkTime(recordId, reason);
+        return workTimeService.rejectWorkTime(recordId, reason, getCurrentUser());
     }
 
     @DeleteMapping("/{recordId}")
     public void deleteWorkTime(@PathVariable Long recordId) {
-        workTimeService.deleteWorkTime(recordId);
+        workTimeService.deleteWorkTime(recordId, getCurrentUser());
     }
 
     @GetMapping("/project/{projectId}/total")
@@ -399,13 +401,16 @@ public class WorkTimeController {
 
     @PutMapping("/batch/approve")
     public Map<String, Object> batchApproveWorkTime(@RequestBody List<Long> recordIds) {
+        User currentUser = getCurrentUser();
         try {
-            int successCount = workTimeService.batchApproveWorkTime(recordIds);
+            int successCount = workTimeService.batchApproveWorkTime(recordIds, currentUser);
             Map<String, Object> response = new HashMap<>();
             response.put("code", 200);
             response.put("message", "批量审核成功");
             response.put("data", Map.of("successCount", successCount));
             return response;
+        } catch (AccessDeniedException e) {
+            throw e;
         } catch (Exception e) {
             Map<String, Object> errorResponse = new HashMap<>();
             errorResponse.put("code", 500);
@@ -417,17 +422,20 @@ public class WorkTimeController {
 
     @PutMapping("/batch/reject")
     public Map<String, Object> batchRejectWorkTime(@RequestBody Map<String, Object> requestBody) {
+        User currentUser = getCurrentUser();
         try {
             @SuppressWarnings("unchecked")
             List<Long> recordIds = (List<Long>) requestBody.get("recordIds");
             String reason = (String) requestBody.get("reason");
 
-            int successCount = workTimeService.batchRejectWorkTime(recordIds, reason);
+            int successCount = workTimeService.batchRejectWorkTime(recordIds, reason, currentUser);
             Map<String, Object> response = new HashMap<>();
             response.put("code", 200);
             response.put("message", "批量驳回成功");
             response.put("data", Map.of("successCount", successCount));
             return response;
+        } catch (AccessDeniedException e) {
+            throw e;
         } catch (Exception e) {
             Map<String, Object> errorResponse = new HashMap<>();
             errorResponse.put("code", 500);
@@ -1199,6 +1207,14 @@ public class WorkTimeController {
     }
 
     // ==================== 辅助方法 ====================
+    private User getCurrentUser() {
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        if (authentication == null || !(authentication.getPrincipal() instanceof User user)) {
+            throw new AccessDeniedException("无法识别当前操作者");
+        }
+        return user;
+    }
+
     private LocalDate parseDateOrBadRequest(String dateStr) {
         try {
             return LocalDate.parse(dateStr);

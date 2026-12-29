@@ -27,7 +27,6 @@ import java.util.Map;
 
 @RestController
 @RequestMapping("/api/leave")
-@CrossOrigin(origins = "*")
 public class LeaveCompleteController {
 
     private static final Logger log = LoggerFactory.getLogger(LeaveCompleteController.class);

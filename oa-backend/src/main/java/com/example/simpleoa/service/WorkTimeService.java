@@ -5,6 +5,7 @@ import com.example.simpleoa.model.Project;
 import com.example.simpleoa.model.ProjectStatus;
 import com.example.simpleoa.model.User;
 import com.example.simpleoa.model.WorkTimeRecord;
+import com.example.simpleoa.repository.ApprovalFlowRepository;
 import com.example.simpleoa.repository.WorkTimeRecordRepository;
 import com.example.simpleoa.service.ApprovalFlowService;
 import com.example.simpleoa.service.ProjectService;
@@ -41,6 +42,14 @@ public class WorkTimeService {
     @Autowired
     @org.springframework.context.annotation.Lazy
     private ProjectService projectService;
+
+    @Autowired
+    @org.springframework.context.annotation.Lazy
+    private ApprovalFlowRepository approvalFlowRepository;
+
+    @Autowired
+    @org.springframework.context.annotation.Lazy
+    private ProjectPermissionEvaluator projectPermissionEvaluator;
 
     public WorkTimeRecord submitWorkTime(WorkTimeRecord workTimeRecord) {
         return submitWorkTime(workTimeRecord, null);
@@ -334,9 +343,27 @@ public class WorkTimeService {
         return workTimeRecordRepository.save(record);
     }
 
+    public WorkTimeRecord approveWorkTime(Long recordId, User currentUser) {
+        WorkTimeRecord record = workTimeRecordRepository.findById(recordId)
+                .orElseThrow(() -> new RuntimeException("工时记录不存在"));
+        requireApprovePermission(record, currentUser);
+        record.setApproved(true);
+        record.setStatus("APPROVED");
+        return workTimeRecordRepository.save(record);
+    }
+
     public WorkTimeRecord rejectWorkTime(Long recordId, String reason) {
         WorkTimeRecord record = workTimeRecordRepository.findById(recordId)
                 .orElseThrow(() -> new RuntimeException("工时记录不存在"));
+        record.setApproved(false);
+        record.setStatus("REJECTED: " + reason);
+        return workTimeRecordRepository.save(record);
+    }
+
+    public WorkTimeRecord rejectWorkTime(Long recordId, String reason, User currentUser) {
+        WorkTimeRecord record = workTimeRecordRepository.findById(recordId)
+                .orElseThrow(() -> new RuntimeException("工时记录不存在"));
+        requireApprovePermission(record, currentUser);
         record.setApproved(false);
         record.setStatus("REJECTED: " + reason);
         return workTimeRecordRepository.save(record);
@@ -347,6 +374,65 @@ public class WorkTimeService {
             throw new RuntimeException("工时记录不存在");
         }
         workTimeRecordRepository.deleteById(recordId);
+    }
+
+    public void deleteWorkTime(Long recordId, User currentUser) {
+        WorkTimeRecord record = workTimeRecordRepository.findById(recordId)
+                .orElseThrow(() -> new RuntimeException("工时记录不存在"));
+        if (!canDeleteWorkTime(record, currentUser)) {
+            throw new AccessDeniedException("您没有权限删除该工时记录");
+        }
+        workTimeRecordRepository.deleteById(recordId);
+    }
+
+    private void requireApprovePermission(WorkTimeRecord record, User currentUser) {
+        if (!canApproveWorkTime(record, currentUser)) {
+            throw new AccessDeniedException("您没有权限审批该工时记录");
+        }
+    }
+
+    private boolean canApproveWorkTime(WorkTimeRecord record, User currentUser) {
+        if (currentUser == null) {
+            return false;
+        }
+        if (UserRoleUtils.isAdmin(currentUser)
+                || UserRoleUtils.hasAnyRole(currentUser, "ROLE_ADMIN", "ROLE_MANAGER")) {
+            return true;
+        }
+        if (record.getProject() != null
+                && projectPermissionEvaluator != null
+                && projectPermissionEvaluator.canManageProject(currentUser, record.getProject())) {
+            return true;
+        }
+        if (approvalFlowRepository != null && record.getId() != null && currentUser.getId() != null) {
+            List<ApprovalFlow> flows = approvalFlowRepository.findByWorkTimeRecordId(record.getId());
+            if (flows != null && flows.stream().anyMatch(flow ->
+                    flow != null && flow.getApprover() != null
+                            && Objects.equals(flow.getApprover().getId(), currentUser.getId()))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private boolean canDeleteWorkTime(WorkTimeRecord record, User currentUser) {
+        if (currentUser == null) {
+            return false;
+        }
+        if (UserRoleUtils.isAdmin(currentUser)) {
+            return true;
+        }
+        if (record.getProject() != null
+                && projectPermissionEvaluator != null
+                && projectPermissionEvaluator.canManageProject(currentUser, record.getProject())) {
+            return true;
+        }
+        boolean isOwner = record.getUser() != null
+                && currentUser.getId() != null
+                && Objects.equals(record.getUser().getId(), currentUser.getId());
+        boolean isApproved = record.isApproved()
+                || "APPROVED".equalsIgnoreCase(record.getStatus());
+        return isOwner && !isApproved;
     }
 
     public WorkTimeRecord saveWorkTimeRecord(WorkTimeRecord workTimeRecord) {
@@ -721,6 +807,23 @@ public class WorkTimeService {
         return successCount;
     }
 
+    public int batchApproveWorkTime(List<Long> recordIds, User currentUser) {
+        if (recordIds == null || recordIds.isEmpty()) {
+            return 0;
+        }
+        for (Long recordId : recordIds) {
+            WorkTimeRecord record = workTimeRecordRepository.findById(recordId)
+                    .orElseThrow(() -> new RuntimeException("工时记录不存在"));
+            requireApprovePermission(record, currentUser);
+        }
+        int successCount = 0;
+        for (Long recordId : recordIds) {
+            approveWorkTime(recordId, currentUser);
+            successCount++;
+        }
+        return successCount;
+    }
+
     // 批量驳回
     public int batchRejectWorkTime(List<Long> recordIds, String reason) {
         int successCount = 0;
@@ -731,6 +834,23 @@ public class WorkTimeService {
             } catch (Exception e) {
                 System.err.println("驳回工时记录 " + recordId + " 失败: " + e.getMessage());
             }
+        }
+        return successCount;
+    }
+
+    public int batchRejectWorkTime(List<Long> recordIds, String reason, User currentUser) {
+        if (recordIds == null || recordIds.isEmpty()) {
+            return 0;
+        }
+        for (Long recordId : recordIds) {
+            WorkTimeRecord record = workTimeRecordRepository.findById(recordId)
+                    .orElseThrow(() -> new RuntimeException("工时记录不存在"));
+            requireApprovePermission(record, currentUser);
+        }
+        int successCount = 0;
+        for (Long recordId : recordIds) {
+            rejectWorkTime(recordId, reason, currentUser);
+            successCount++;
         }
         return successCount;
     }

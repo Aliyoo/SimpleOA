@@ -150,6 +150,59 @@ class ProjectControllerAuthorizationTest {
         assertFalse(new ProjectPermissionEvaluator().canCreateProject(user));
     }
 
+    @Test
+    void addAndRemoveMemberPassCurrentOperatorId() {
+        User manager = user(42L);
+        Project existingProject = new Project();
+        existingProject.setId(7L);
+        existingProject.setManager(manager);
+        authenticate(manager);
+        when(projectService.getProjectById(7L)).thenReturn(existingProject);
+
+        projectController.addMember(7L, 88L);
+        projectController.removeMember(7L, 88L);
+
+        verify(projectService).addMember(7L, 88L, 42L);
+        verify(projectService).removeMember(7L, 88L, 42L);
+    }
+
+    @Test
+    void unrelatedEmployeeCannotViewProjectExpenses() {
+        User manager = user(42L);
+        User employee = user(99L);
+        Project existingProject = new Project();
+        existingProject.setId(7L);
+        existingProject.setManager(manager);
+        authenticate(employee);
+        when(projectService.getProjectById(7L)).thenReturn(existingProject);
+
+        assertThrows(AccessDeniedException.class, () -> projectController.getExpensesByProject(7L));
+
+        verify(budgetService, never()).getBudgetExpensesByProject(any(Long.class));
+    }
+
+    @Test
+    void managerAndFinanceCanViewProjectExpenses() {
+        User manager = user(42L);
+        Role financeRole = new Role();
+        financeRole.setName("ROLE_FINANCE");
+        User finance = user(2L);
+        finance.setRoles(List.of(financeRole));
+        Project existingProject = new Project();
+        existingProject.setId(7L);
+        existingProject.setManager(manager);
+        when(projectService.getProjectById(7L)).thenReturn(existingProject);
+        when(budgetService.getBudgetExpensesByProject(7L)).thenReturn(List.of());
+
+        authenticate(manager);
+        projectController.getExpensesByProject(7L);
+
+        authenticate(finance);
+        projectController.getExpensesByProject(7L);
+
+        verify(budgetService, org.mockito.Mockito.times(2)).getBudgetExpensesByProject(7L);
+    }
+
     private User user(Long id) {
         User user = new User();
         user.setId(id);

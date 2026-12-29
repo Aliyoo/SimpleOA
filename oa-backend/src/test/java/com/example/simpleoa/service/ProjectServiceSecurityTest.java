@@ -235,7 +235,7 @@ class ProjectServiceSecurityTest {
         Project project = new Project();
         project.setId(7L);
         project.setStatus(ProjectStatus.COMPLETED);
-        when(projectRepository.findById(7L)).thenReturn(Optional.of(project));
+        when(projectRepository.findByIdForUpdate(7L)).thenReturn(Optional.of(project));
 
         assertThrows(RuntimeException.class, () -> projectService.addMember(7L, 2L));
 
@@ -247,7 +247,7 @@ class ProjectServiceSecurityTest {
         Project project = new Project();
         project.setId(7L);
         project.setStatus(ProjectStatus.COMPLETED);
-        when(projectRepository.findById(7L)).thenReturn(Optional.of(project));
+        when(projectRepository.findByIdForUpdate(7L)).thenReturn(Optional.of(project));
 
         assertThrows(RuntimeException.class, () -> projectService.removeMember(7L, 2L));
 

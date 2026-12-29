@@ -17,7 +17,6 @@ import java.util.Optional;
  */
 @RestController
 @RequestMapping("/api/workdays")
-@CrossOrigin(origins = "*")
 public class WorkdayController {
 
     @Autowired

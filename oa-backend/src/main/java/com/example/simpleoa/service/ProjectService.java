@@ -6,8 +6,12 @@ import com.example.simpleoa.model.Project;
 import com.example.simpleoa.model.ProjectStatus;
 import com.example.simpleoa.model.Task;
 import com.example.simpleoa.model.User;
+import com.example.simpleoa.repository.BudgetRepository;
+import com.example.simpleoa.repository.LeaveRequestRepository;
+import com.example.simpleoa.repository.PaymentCollectionRepository;
 import com.example.simpleoa.repository.ProjectContractRepository;
 import com.example.simpleoa.repository.ProjectRepository;
+import com.example.simpleoa.repository.ReimbursementRequestRepository;
 import com.example.simpleoa.repository.UserRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -31,18 +35,39 @@ public class ProjectService {
     private final WorkTimeService workTimeService;
     private final ProjectMemberHistoryService memberHistoryService;
     private final ProjectContractRepository contractRepository;
+    private final PaymentCollectionRepository paymentCollectionRepository;
+    private final BudgetRepository budgetRepository;
+    private final ReimbursementRequestRepository reimbursementRequestRepository;
+    private final LeaveRequestRepository leaveRequestRepository;
+
+    public ProjectService(ProjectRepository projectRepository,
+                          UserRepository userRepository,
+                          WorkTimeService workTimeService,
+                          ProjectMemberHistoryService memberHistoryService,
+                          ProjectContractRepository contractRepository) {
+        this(projectRepository, userRepository, workTimeService, memberHistoryService, contractRepository,
+                null, null, null, null);
+    }
 
     @Autowired
     public ProjectService(ProjectRepository projectRepository,
                           UserRepository userRepository,
                           @org.springframework.context.annotation.Lazy WorkTimeService workTimeService,
                           @org.springframework.context.annotation.Lazy ProjectMemberHistoryService memberHistoryService,
-                          ProjectContractRepository contractRepository) {
+                          ProjectContractRepository contractRepository,
+                          PaymentCollectionRepository paymentCollectionRepository,
+                          BudgetRepository budgetRepository,
+                          ReimbursementRequestRepository reimbursementRequestRepository,
+                          LeaveRequestRepository leaveRequestRepository) {
         this.projectRepository = projectRepository;
         this.userRepository = userRepository;
         this.workTimeService = workTimeService;
         this.memberHistoryService = memberHistoryService;
         this.contractRepository = contractRepository;
+        this.paymentCollectionRepository = paymentCollectionRepository;
+        this.budgetRepository = budgetRepository;
+        this.reimbursementRequestRepository = reimbursementRequestRepository;
+        this.leaveRequestRepository = leaveRequestRepository;
     }
 
     @Transactional
@@ -329,6 +354,35 @@ public class ProjectService {
                 return;
             }
 
+            if (paymentCollectionRepository != null && paymentCollectionRepository.countByProjectId(id) > 0) {
+                logger.warn("项目 {} 已有回款记录，执行软删除", id);
+                project.setStatus(ProjectStatus.CANCELLED);
+                projectRepository.save(project);
+                return;
+            }
+
+            Long budgetCount = budgetRepository != null ? budgetRepository.countByProjectId(id) : null;
+            if (budgetCount != null && budgetCount > 0) {
+                logger.warn("项目 {} 已有 {} 个预算，执行软删除", id, budgetCount);
+                project.setStatus(ProjectStatus.CANCELLED);
+                projectRepository.save(project);
+                return;
+            }
+
+            if (reimbursementRequestRepository != null && reimbursementRequestRepository.countByProjectId(id) > 0) {
+                logger.warn("项目 {} 已有报销记录，执行软删除", id);
+                project.setStatus(ProjectStatus.CANCELLED);
+                projectRepository.save(project);
+                return;
+            }
+
+            if (leaveRequestRepository != null && leaveRequestRepository.countByProjectId(id) > 0) {
+                logger.warn("项目 {} 已有请假记录，执行软删除", id);
+                project.setStatus(ProjectStatus.CANCELLED);
+                projectRepository.save(project);
+                return;
+            }
+
             // 检查任务关联
             if (project.getTasks() != null && !project.getTasks().isEmpty()) {
                 logger.warn("项目 {} 有 {} 个任务，执行软删除", id, project.getTasks().size());
@@ -414,7 +468,7 @@ public class ProjectService {
         logger.info("Adding member to project: projectId={}, userId={}, operatorId={}", 
                 projectId, userId, operatorId);
         
-        Project project = projectRepository.findById(projectId)
+        Project project = projectRepository.findByIdForUpdate(projectId)
                 .orElseThrow(() -> new RuntimeException("Project not found"));
         if (project.getStatus() != null && project.getStatus().isClosedOrCompleted()) {
             throw new RuntimeException("项目已关闭或结项，不能添加成员");
@@ -479,7 +533,7 @@ public class ProjectService {
         logger.info("Removing member from project: projectId={}, userId={}, operatorId={}", 
                 projectId, userId, operatorId);
         
-        Project project = projectRepository.findById(projectId)
+        Project project = projectRepository.findByIdForUpdate(projectId)
                 .orElseThrow(() -> new RuntimeException("Project not found"));
         if (project.getStatus() != null && project.getStatus().isClosedOrCompleted()) {
             throw new RuntimeException("项目已关闭或结项，不能移除成员");

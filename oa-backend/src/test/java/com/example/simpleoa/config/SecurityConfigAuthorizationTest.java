@@ -149,6 +149,25 @@ class SecurityConfigAuthorizationTest {
     @Test
     @WithMockUser(username = "manager", roles = {"MANAGER"})
     void managerCanCreateBudgetItem() throws Exception {
+        com.example.simpleoa.model.Role managerRole = new com.example.simpleoa.model.Role();
+        managerRole.setName("ROLE_MANAGER");
+        com.example.simpleoa.model.User manager = new com.example.simpleoa.model.User();
+        manager.setId(42L);
+        manager.setUsername("manager");
+        manager.setRoles(List.of(managerRole));
+
+        com.example.simpleoa.model.Project project = new com.example.simpleoa.model.Project();
+        project.setId(7L);
+        project.setManager(manager);
+
+        com.example.simpleoa.model.Budget budget = new com.example.simpleoa.model.Budget();
+        budget.setId(1L);
+        budget.setProject(project);
+
+        when(userService.loadUserByUsername("manager")).thenReturn(manager);
+        when(budgetService.getBudgetById(1L)).thenReturn(budget);
+        when(projectService.getProjectById(7L)).thenReturn(project);
+
         mockMvc.perform(post("/api/budgets/1/items")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{}"))

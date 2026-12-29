@@ -17,6 +17,7 @@ import com.example.simpleoa.service.ProjectService;
 import com.example.simpleoa.service.UserService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -67,7 +68,7 @@ public class BudgetController {
         if (!hasCreateAllPermission && isManagerForCreate) {
             if (currentUserForCreate != null && budgetRequestDTO.getProjectId() != null) {
                 Project project = projectService.getProjectById(budgetRequestDTO.getProjectId());
-                if (project == null || !currentUserForCreate.getId().equals(project.getManager().getId())) {
+                if (project == null || project.getManager() == null || !currentUserForCreate.getId().equals(project.getManager().getId())) {
                     throw new RuntimeException("您只能为自己管理的项目创建预算");
                 }
             } else {
@@ -117,7 +118,7 @@ public class BudgetController {
         if (!hasCreateAllPermission && isManager) {
             if (currentUser != null && request.getProjectId() != null) {
                 Project project = projectService.getProjectById(request.getProjectId());
-                if (project == null || !currentUser.getId().equals(project.getManager().getId())) {
+                if (project == null || project.getManager() == null || !currentUser.getId().equals(project.getManager().getId())) {
                     throw new RuntimeException("您只能为自己管理的项目创建预算");
                 }
             } else {
@@ -159,7 +160,7 @@ public class BudgetController {
             if (currentUserForEdit != null) {
                 if (existingBudget.getProject() != null) {
                     Project project = projectService.getProjectById(existingBudget.getProject().getId());
-                    if (project == null || !currentUserForEdit.getId().equals(project.getManager().getId())) {
+                    if (project == null || project.getManager() == null || !currentUserForEdit.getId().equals(project.getManager().getId())) {
                         throw new RuntimeException("您只能修改自己管理项目的预算");
                     }
                 } else {
@@ -203,7 +204,7 @@ public class BudgetController {
             if (currentUserForDelete != null) {
                 if (existingBudget.getProject() != null) {
                     Project project = projectService.getProjectById(existingBudget.getProject().getId());
-                    if (project == null || !currentUserForDelete.getId().equals(project.getManager().getId())) {
+                    if (project == null || project.getManager() == null || !currentUserForDelete.getId().equals(project.getManager().getId())) {
                         throw new RuntimeException("您只能删除自己管理项目的预算");
                     }
                 } else {
@@ -227,63 +228,36 @@ public class BudgetController {
     public List<Budget> getAllBudgets() {
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
         String username = auth.getName();
-        
-        // 调试信息：打印当前用户的所有权限
-        System.out.println("=== 预算查询权限调试 ===");
-        System.out.println("用户名: " + username);
-        System.out.println("用户权限: " + auth.getAuthorities());
-        
-        // 获取当前用户实体以检查角色
+
         User currentUser = (User) userService.loadUserByUsername(username);
-        System.out.println("用户角色: " + (currentUser.getRoles() != null ? 
-            currentUser.getRoles().stream().map(role -> role.getName()).collect(java.util.stream.Collectors.toList()) : 
-            "无角色"));
-        
-        // 检查用户角色
+
         boolean hasAdminRole = currentUser.getRoles() != null && currentUser.getRoles().stream()
                 .anyMatch(role -> "ROLE_ADMIN".equals(role.getName()) || role.getName().contains("管理员"));
-                
+
         boolean hasFinanceRole = currentUser.getRoles() != null && currentUser.getRoles().stream()
                 .anyMatch(role -> "ROLE_FINANCE".equals(role.getName()) || role.getName().contains("财务"));
-                
-        // 检查用户权限（只有 budget:view:all 权限才能查看所有预算）
+
         boolean hasBudgetViewAllPermission = auth.getAuthorities().stream()
-                .anyMatch(authority -> {
-                    String authName = authority.getAuthority();
-                    return "budget:view:all".equals(authName);
-                });
-                
+                .anyMatch(authority -> "budget:view:all".equals(authority.getAuthority()));
+
         boolean hasViewAllPermission = hasAdminRole || hasFinanceRole || hasBudgetViewAllPermission;
-        
-        // 检查是否是项目经理（检查角色而不是权限）
+
         boolean isManager = currentUser.getRoles() != null && currentUser.getRoles().stream()
                 .anyMatch(role -> {
                     String roleName = role.getName();
-                    return "ROLE_MANAGER".equals(roleName) || 
-                           "MANAGER".equals(roleName) || 
+                    return "ROLE_MANAGER".equals(roleName) ||
+                           "MANAGER".equals(roleName) ||
                            "项目经理".equals(roleName);
                 });
-        
-        System.out.println("hasAdminRole: " + hasAdminRole);
-        System.out.println("hasFinanceRole: " + hasFinanceRole);
-        System.out.println("hasBudgetViewAllPermission: " + hasBudgetViewAllPermission);
-        System.out.println("isManager: " + isManager);
-        System.out.println("hasViewAllPermission: " + hasViewAllPermission);
-        
+
         if (hasViewAllPermission) {
-            System.out.println("=== 执行全权限分支：管理员或财务可以查看所有预算 ===");
-            // 管理员和财务可以查看所有预算
-            List<Budget> allBudgets = budgetService.getAllBudgets();
-            System.out.println("查询到的预算数量: " + (allBudgets != null ? allBudgets.size() : 0));
-            return allBudgets;
+            return budgetService.getAllBudgets();
         } else if (isManager) {
-            System.out.println("=== 执行项目经理分支：只能查看自己管理的项目预算 ===");
-            // 项目经理只能查看自己管理的项目的预算
             if (currentUser != null) {
                 try {
                     List<Project> managedProjects = projectService.getProjectsByManagerId(currentUser.getId());
                     List<Budget> budgets = new ArrayList<>();
-                    
+
                     if (managedProjects != null && !managedProjects.isEmpty()) {
                         for (Project project : managedProjects) {
                             List<Budget> projectBudgets = budgetService.getBudgetsByProject(project.getId());
@@ -292,60 +266,15 @@ public class BudgetController {
                             }
                         }
                     }
-                    
+
                     return budgets;
                 } catch (Exception e) {
                     return new ArrayList<>();
                 }
             }
         }
-        
-        // 其他用户（包括普通项目参与者）无权查看预算列表
-        System.out.println("用户无权限，返回空列表");
+
         return new ArrayList<>();
-    }
-    
-    @GetMapping("/debug/count")
-    public Map<String, Object> getDebugInfo() {
-        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
-        String username = auth.getName();
-        
-        Map<String, Object> debugInfo = new HashMap<>();
-        debugInfo.put("username", username);
-        debugInfo.put("authorities", auth.getAuthorities().toString());
-        
-        // 获取当前用户实体以检查角色
-        User currentUser = (User) userService.loadUserByUsername(username);
-        debugInfo.put("roles", currentUser.getRoles() != null ? 
-            currentUser.getRoles().stream().map(role -> role.getName()).collect(java.util.stream.Collectors.toList()) : 
-            java.util.Arrays.asList("无角色"));
-        
-        // 查询数据库中预算总数
-        List<Budget> allBudgets = budgetService.getAllBudgets();
-        debugInfo.put("totalBudgetsInDb", allBudgets != null ? allBudgets.size() : 0);
-        
-        // 检查用户角色
-        boolean hasAdminRole = currentUser.getRoles() != null && currentUser.getRoles().stream()
-                .anyMatch(role -> "ROLE_ADMIN".equals(role.getName()) || role.getName().contains("管理员"));
-                
-        boolean hasFinanceRole = currentUser.getRoles() != null && currentUser.getRoles().stream()
-                .anyMatch(role -> "ROLE_FINANCE".equals(role.getName()) || role.getName().contains("财务"));
-                
-        // 检查用户权限（只有 budget:view:all 权限才能查看所有预算）
-        boolean hasBudgetViewAllPermission = auth.getAuthorities().stream()
-                .anyMatch(authority -> {
-                    String authName = authority.getAuthority();
-                    return "budget:view:all".equals(authName);
-                });
-                
-        boolean hasViewAllPermission = hasAdminRole || hasFinanceRole || hasBudgetViewAllPermission;
-        
-        debugInfo.put("hasAdminRole", hasAdminRole);
-        debugInfo.put("hasFinanceRole", hasFinanceRole);
-        debugInfo.put("hasBudgetViewAllPermission", hasBudgetViewAllPermission);
-        debugInfo.put("hasViewAllPermission", hasViewAllPermission);
-        
-        return debugInfo;
     }
 
     @GetMapping("/search")
@@ -444,7 +373,7 @@ public class BudgetController {
             // 项目经理只能查看自己管理的项目的预算
             if (currentUser != null) {
                 Project project = projectService.getProjectById(projectId);
-                if (project == null || !currentUser.getId().equals(project.getManager().getId())) {
+                if (project == null || project.getManager() == null || !currentUser.getId().equals(project.getManager().getId())) {
                     throw new RuntimeException("您没有权限查看此项目的预算");
                 }
             }
@@ -488,6 +417,7 @@ public class BudgetController {
     // 预算项目管理
     @PostMapping("/{budgetId}/items")
     public BudgetItem createBudgetItem(@PathVariable Long budgetId, @RequestBody BudgetItem budgetItem) {
+        requireBudgetWriteAccess(budgetId, false);
         Budget budget = new Budget();
         budget.setId(budgetId);
         budgetItem.setBudget(budget);
@@ -496,12 +426,20 @@ public class BudgetController {
 
     @PutMapping("/items/{id}")
     public BudgetItem updateBudgetItem(@PathVariable Long id, @RequestBody BudgetItem budgetItem) {
+        BudgetItem existingItem = budgetService.getBudgetItemById(id);
+        Long budgetId = existingItem != null && existingItem.getBudget() != null
+                ? existingItem.getBudget().getId()
+                : (budgetItem != null && budgetItem.getBudget() != null ? budgetItem.getBudget().getId() : null);
+        requireBudgetWriteAccess(budgetId, false);
         budgetItem.setId(id);
         return budgetService.updateBudgetItem(budgetItem);
     }
 
     @DeleteMapping("/items/{id}")
     public void deleteBudgetItem(@PathVariable Long id) {
+        BudgetItem existingItem = budgetService.getBudgetItemById(id);
+        Long budgetId = existingItem != null && existingItem.getBudget() != null ? existingItem.getBudget().getId() : null;
+        requireBudgetWriteAccess(budgetId, true);
         budgetService.deleteBudgetItem(id);
     }
 
@@ -548,6 +486,7 @@ public class BudgetController {
     // 预算支出管理
     @PostMapping("/{budgetId}/expenses")
     public BudgetExpense createBudgetExpense(@PathVariable Long budgetId, @RequestBody BudgetExpense budgetExpense) {
+        requireBudgetWriteAccess(budgetId, false);
         Budget budget = new Budget();
         budget.setId(budgetId);
         budgetExpense.setBudget(budget);
@@ -557,6 +496,7 @@ public class BudgetController {
     // 使用DTO创建预算支出（推荐方式）
     @PostMapping("/expenses")
     public BudgetExpense createBudgetExpenseWithDTO(@RequestBody BudgetExpenseRequestDTO expenseRequestDTO) {
+        requireBudgetWriteAccess(expenseRequestDTO != null ? expenseRequestDTO.getBudgetId() : null, false);
         // 将DTO转换为BudgetExpense实体
         BudgetExpense budgetExpense = new BudgetExpense();
         budgetExpense.setAmount(expenseRequestDTO.getAmount());
@@ -595,6 +535,15 @@ public class BudgetController {
 
     @PutMapping("/expenses/{id}")
     public BudgetExpense updateBudgetExpense(@PathVariable Long id, @RequestBody BudgetExpenseRequestDTO expenseRequestDTO) {
+        BudgetExpense existingExpense = budgetService.getBudgetExpenseById(id);
+        Long existingBudgetId = existingExpense != null && existingExpense.getBudget() != null
+                ? existingExpense.getBudget().getId()
+                : null;
+        requireBudgetWriteAccess(existingBudgetId, false);
+        if (expenseRequestDTO != null && expenseRequestDTO.getBudgetId() != null
+                && !expenseRequestDTO.getBudgetId().equals(existingBudgetId)) {
+            requireBudgetWriteAccess(expenseRequestDTO.getBudgetId(), false);
+        }
         // 将DTO转换为BudgetExpense实体
         BudgetExpense budgetExpense = new BudgetExpense();
         budgetExpense.setId(id);
@@ -632,6 +581,9 @@ public class BudgetController {
 
     @DeleteMapping("/expenses/{id}")
     public void deleteBudgetExpense(@PathVariable Long id) {
+        BudgetExpense existingExpense = budgetService.getBudgetExpenseById(id);
+        Long budgetId = existingExpense != null && existingExpense.getBudget() != null ? existingExpense.getBudget().getId() : null;
+        requireBudgetWriteAccess(budgetId, true);
         budgetService.deleteBudgetExpense(id);
     }
 
@@ -697,6 +649,7 @@ public class BudgetController {
     // 预算预警管理
     @PostMapping("/{id}/alerts")
     public BudgetAlert createBudgetAlert(@PathVariable Long id, @RequestBody BudgetAlert budgetAlert) {
+        requireBudgetWriteAccess(id, false);
         Budget budget = new Budget();
         budget.setId(id);
         budgetAlert.setBudget(budget);
@@ -705,12 +658,20 @@ public class BudgetController {
 
     @PutMapping("/alerts/{id}")
     public BudgetAlert updateBudgetAlert(@PathVariable Long id, @RequestBody BudgetAlert budgetAlert) {
+        BudgetAlert existingAlert = budgetService.getBudgetAlertById(id);
+        Long budgetId = existingAlert != null && existingAlert.getBudget() != null
+                ? existingAlert.getBudget().getId()
+                : (budgetAlert != null && budgetAlert.getBudget() != null ? budgetAlert.getBudget().getId() : null);
+        requireBudgetWriteAccess(budgetId, false);
         budgetAlert.setId(id);
         return budgetService.updateBudgetAlert(budgetAlert);
     }
 
     @DeleteMapping("/alerts/{id}")
     public void deleteBudgetAlert(@PathVariable Long id) {
+        BudgetAlert existingAlert = budgetService.getBudgetAlertById(id);
+        Long budgetId = existingAlert != null && existingAlert.getBudget() != null ? existingAlert.getBudget().getId() : null;
+        requireBudgetWriteAccess(budgetId, true);
         budgetService.deleteBudgetAlert(id);
     }
 
@@ -776,6 +737,9 @@ public class BudgetController {
             @PathVariable Long alertId,
             @RequestParam String resolution,
             @RequestParam Long resolvedById) {
+        BudgetAlert existingAlert = budgetService.getBudgetAlertById(alertId);
+        Long budgetId = existingAlert != null && existingAlert.getBudget() != null ? existingAlert.getBudget().getId() : null;
+        requireBudgetWriteAccess(budgetId, false);
         return budgetService.resolveBudgetAlert(alertId, resolution, resolvedById);
     }
 
@@ -868,7 +832,7 @@ public class BudgetController {
             User currentUser = (User) userService.loadUserByUsername(username);
             if (currentUser != null) {
                 Project project = projectService.getProjectById(projectId);
-                if (project == null || !currentUser.getId().equals(project.getManager().getId())) {
+                if (project == null || project.getManager() == null || !currentUser.getId().equals(project.getManager().getId())) {
                     throw new RuntimeException("您没有权限查看此项目的预算");
                 }
             }
@@ -925,7 +889,7 @@ public class BudgetController {
             User currentUser = (User) userService.loadUserByUsername(username);
             if (currentUser != null) {
                 Project project = projectService.getProjectById(projectId);
-                if (project == null || !currentUser.getId().equals(project.getManager().getId())) {
+                if (project == null || project.getManager() == null || !currentUser.getId().equals(project.getManager().getId())) {
                     throw new RuntimeException("您没有权限查看此项目的预算项目");
                 }
             }
@@ -1026,5 +990,55 @@ public class BudgetController {
         }
 
         throw new RuntimeException("您不是该项目的成员，无法查看项目预算明细");
+    }
+
+    private void requireBudgetWriteAccess(Long budgetId, boolean isDelete) {
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        if (auth == null) {
+            throw new AccessDeniedException("无法识别当前操作者");
+        }
+        boolean hasGlobalWrite = auth.getAuthorities() != null && auth.getAuthorities().stream()
+                .anyMatch(authority -> {
+                    String name = authority.getAuthority();
+                    return "ROLE_ADMIN".equals(name)
+                            || "ROLE_FINANCE".equals(name)
+                            || "budget:edit:all".equals(name)
+                            || (isDelete && "budget:delete:all".equals(name));
+                });
+        if (hasGlobalWrite) {
+            return;
+        }
+
+        User currentUser = auth.getPrincipal() instanceof User principalUser
+                ? principalUser
+                : (User) userService.loadUserByUsername(auth.getName());
+        if (currentUser == null || currentUser.getId() == null) {
+            throw new AccessDeniedException("无法识别当前操作者");
+        }
+
+        boolean isManager = currentUser.getRoles() != null && currentUser.getRoles().stream()
+                .anyMatch(role -> {
+                    String roleName = role.getName();
+                    return "ROLE_MANAGER".equals(roleName)
+                            || "MANAGER".equals(roleName)
+                            || "ROLE_PROJECT_MANAGER".equals(roleName)
+                            || "PROJECT_MANAGER".equals(roleName)
+                            || "项目经理".equals(roleName);
+                });
+        if (!isManager) {
+            throw new AccessDeniedException("您只能操作自己管理项目的预算数据");
+        }
+
+        if (budgetId == null) {
+            throw new AccessDeniedException("您只能操作自己管理项目的预算数据");
+        }
+        Budget budget = budgetService.getBudgetById(budgetId);
+        if (budget == null || budget.getProject() == null || budget.getProject().getId() == null) {
+            throw new AccessDeniedException("您只能操作自己管理项目的预算数据");
+        }
+        Project project = projectService.getProjectById(budget.getProject().getId());
+        if (project == null || project.getManager() == null || !currentUser.getId().equals(project.getManager().getId())) {
+            throw new AccessDeniedException("您只能操作自己管理项目的预算数据");
+        }
     }
 }

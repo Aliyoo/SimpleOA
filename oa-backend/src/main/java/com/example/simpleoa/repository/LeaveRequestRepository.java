@@ -10,6 +10,9 @@ import java.util.Date;
 import java.util.List;
 
 public interface LeaveRequestRepository extends JpaRepository<LeaveRequest, Long> {
+    @Query("SELECT COUNT(l) FROM LeaveRequest l WHERE l.project.id = :projectId")
+    long countByProjectId(@Param("projectId") Long projectId);
+
     @Query("SELECT l FROM LeaveRequest l WHERE l.applicant.id = :userId")
     List<LeaveRequest> findByUserId(@Param("userId") Long userId);
     

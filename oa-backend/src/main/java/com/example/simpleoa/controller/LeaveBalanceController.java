@@ -45,7 +45,6 @@ import java.util.concurrent.CompletableFuture;
  */
 @RestController
 @RequestMapping("/api/leave/balance")
-@CrossOrigin(origins = "*")
 public class LeaveBalanceController {
 
     private static final Logger logger = LoggerFactory.getLogger(LeaveBalanceController.class);

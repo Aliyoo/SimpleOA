@@ -51,17 +51,29 @@ body {
   #app {
     min-width: 0;
     width: 100%;
-    overflow-x: clip;
+    overflow-wrap: break-word;
   }
 
   .oa-page-container {
     min-height: auto;
+    overflow-x: clip;
   }
 
   .oa-page-content,
   .page-content {
+    margin: 0;
     padding: var(--oa-mobile-page-padding);
     border-radius: var(--oa-border-radius-base);
+  }
+
+  /* 防止 iOS Safari 聚焦小于 16px 的输入框时自动放大页面 */
+  input,
+  textarea,
+  select,
+  .el-input__inner,
+  .el-textarea__inner,
+  .el-select__input {
+    font-size: max(16px, 1rem);
   }
 
   .oa-page-toolbar,
@@ -157,10 +169,112 @@ body {
   .el-form-item__content > .el-input,
   .el-form-item__content > .el-select,
   .el-form-item__content > .el-date-editor,
+  .el-form-item__content > .oa-date-range-picker,
   .el-form-item__content > .el-input-number,
   .el-form-item__content > .el-cascader {
     width: 100% !important;
     max-width: 100%;
+  }
+
+  .el-form--inline .el-form-item:has(.oa-date-range-picker) {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .el-form--inline .el-form-item:has(.oa-date-range-picker) > .el-form-item__label {
+    width: auto !important;
+    height: auto;
+    justify-content: flex-start;
+    text-align: left;
+    line-height: var(--oa-line-height-base);
+    margin-bottom: 6px;
+    padding-right: 0;
+  }
+
+  /* 全站 el-descriptions 移动端单列堆叠 */
+  .el-descriptions__table,
+  .el-descriptions__body,
+  .el-descriptions__table tbody {
+    display: block;
+    width: 100%;
+  }
+
+  .el-descriptions__table.is-bordered tr {
+    display: grid;
+    grid-template-columns: minmax(88px, 34%) minmax(0, 1fr);
+  }
+
+  .el-descriptions__table:not(.is-bordered) tr {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 6px;
+  }
+
+  .el-descriptions__table td,
+  .el-descriptions__table th {
+    display: block;
+    width: auto !important;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  /* 全站 Element Plus 日期区间与弹窗/下拉弹层防溢出兜底 */
+  .el-picker__popper,
+  .el-popper.el-picker__popper {
+    max-width: calc(100vw - 16px) !important;
+    left: 8px !important;
+    right: 8px !important;
+  }
+
+  .el-date-range-picker,
+  .el-date-picker {
+    width: 100% !important;
+    max-width: calc(100vw - 16px) !important;
+  }
+
+  .el-date-range-picker .el-picker-panel__body-wrapper {
+    display: flex;
+    flex-direction: column;
+    max-height: 75dvh;
+    overflow-y: auto;
+  }
+
+  .el-date-range-picker .el-picker-panel__sidebar {
+    position: static;
+    width: 100%;
+    border-right: 0;
+    border-bottom: 1px solid var(--oa-border-light);
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    padding: 8px;
+  }
+
+  .el-date-range-picker .el-picker-panel__body {
+    margin-left: 0 !important;
+    min-width: 0 !important;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .el-date-range-picker__content {
+    float: none !important;
+    width: 100% !important;
+    padding: 10px;
+  }
+
+  .el-date-range-picker__content.is-left {
+    border-right: 0;
+    border-bottom: 1px solid var(--oa-border-light);
+  }
+
+  .el-message-box {
+    width: calc(100vw - 24px) !important;
+    max-width: 420px;
+  }
+
+  .el-select-dropdown {
+    max-width: calc(100vw - 16px);
   }
 
   .oa-table-card,
@@ -192,8 +306,29 @@ body {
     overflow-y: auto;
   }
 
+  .el-dialog__footer {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 8px;
+    padding-bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+  }
+
   .el-dialog__footer .el-button {
+    flex: 1 1 auto;
     min-height: 44px;
+    margin-left: 0;
+  }
+
+  .el-dialog__headerbtn,
+  .el-overlay-dialog .el-dialog__headerbtn {
+    width: 44px !important;
+    height: 44px !important;
+    top: 4px !important;
+    right: 4px !important;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
   }
 
   .el-pagination {
@@ -636,13 +771,6 @@ a:hover {
   border-radius: 2px;
 }
 
-@media (max-width: 768px) {
-  .oa-page-toolbar {
-    flex-wrap: wrap;
-    align-items: flex-start;
-  }
-}
-
 .oa-section-title {
   font-size: var(--oa-font-size-base);
   font-weight: 600;
@@ -955,10 +1083,6 @@ html.theme-light {
 @media (max-width: 768px) {
   .hidden-xs {
     display: none !important;
-  }
-  .oa-page-content {
-    margin: var(--oa-spacing-sm);
-    padding: var(--oa-spacing-base);
   }
 }
 

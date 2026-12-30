@@ -125,9 +125,7 @@ import { ElMessage } from 'element-plus'
 import { Document, Grid, Folder } from '@element-plus/icons-vue'
 import FileUpload from '@/components/FileUpload.vue'
 import api from '../utils/axios.js'
-import mammoth from 'mammoth/mammoth.browser'
-import JSZip from 'jszip'
-import * as XLSX from 'xlsx'
+import { loadMammoth, loadJSZip, loadXlsx } from '@/utils/documentPreview'
 import BaseTable from '@/components/BaseTable.vue'
 
 const formData = ref({
@@ -252,7 +250,7 @@ const openPreview = async (attachment) => {
       return
     }
     if (ext === 'docx') {
-      const buffer = await fetchArrayBuffer(url)
+      const [buffer, mammoth] = await Promise.all([fetchArrayBuffer(url), loadMammoth()])
       const result = await mammoth.convertToHtml({ arrayBuffer: buffer })
       docxHtml.value = result.value || ''
       previewType.value = 'docx'
@@ -263,7 +261,7 @@ const openPreview = async (attachment) => {
       return
     }
     if (ext === 'xlsx' || ext === 'xls') {
-      const buffer = await fetchArrayBuffer(url)
+      const [buffer, XLSX] = await Promise.all([fetchArrayBuffer(url), loadXlsx()])
       const workbook = XLSX.read(buffer, { type: 'array' })
       const sheets = workbook.SheetNames.map((name) => {
         const sheet = workbook.Sheets[name]
@@ -276,7 +274,7 @@ const openPreview = async (attachment) => {
       return
     }
     if (ext === 'zip') {
-      const buffer = await fetchArrayBuffer(url)
+      const [buffer, JSZip] = await Promise.all([fetchArrayBuffer(url), loadJSZip()])
       const zip = await JSZip.loadAsync(buffer)
       const files = Object.values(zip.files).filter((file) => !file.dir)
       zipEntries.value = files.slice(0, 200).map((file) => {
@@ -329,12 +327,14 @@ const openZipEntry = async (row) => {
       return
     }
     if (entryExt === 'docx') {
+      const mammoth = await loadMammoth()
       const result = await mammoth.convertToHtml({ arrayBuffer: buffer })
       docxHtml.value = result.value || ''
       previewType.value = 'docx'
       return
     }
     if (entryExt === 'xlsx' || entryExt === 'xls') {
+      const XLSX = await loadXlsx()
       const workbook = XLSX.read(buffer, { type: 'array' })
       const sheets = workbook.SheetNames.map((name) => {
         const sheet = workbook.Sheets[name]

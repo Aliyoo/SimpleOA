@@ -157,7 +157,7 @@
       <el-tab-pane label="预算统计" name="budgetStatistics">
         <div class="statistics-container">
           <el-row :gutter="20">
-            <el-col :span="6">
+            <el-col :xs="12" :sm="12" :md="6" :span="6">
               <el-card class="statistics-card">
                 <template #header>
                   <div class="card-header">
@@ -167,7 +167,7 @@
                 <div class="statistics-value">{{ formatCurrency(totalBudgetAmount) }}</div>
               </el-card>
             </el-col>
-            <el-col :span="6">
+            <el-col :xs="12" :sm="12" :md="6" :span="6">
               <el-card class="statistics-card">
                 <template #header>
                   <div class="card-header">
@@ -177,7 +177,7 @@
                 <div class="statistics-value">{{ formatCurrency(totalUsedAmount) }}</div>
               </el-card>
             </el-col>
-            <el-col :span="6">
+            <el-col :xs="12" :sm="12" :md="6" :span="6">
               <el-card class="statistics-card">
                 <template #header>
                   <div class="card-header">
@@ -187,7 +187,7 @@
                 <div class="statistics-value">{{ formatCurrency(totalRemainingAmount) }}</div>
               </el-card>
             </el-col>
-            <el-col :span="6">
+            <el-col :xs="12" :sm="12" :md="6" :span="6">
               <el-card class="statistics-card">
                 <template #header>
                   <div class="card-header">
@@ -266,7 +266,7 @@
     <el-dialog v-model="budgetDialogVisible" :title="isEditMode ? '编辑预算' : '批量新建预算'" @closed="resetBudgetForm" width="70%">
       <el-form ref="budgetFormRef" :model="budgetForm" :rules="budgetRules" label-width="100px">
         <el-row :gutter="20">
-          <el-col :span="12">
+          <el-col :xs="24" :sm="12" :span="12">
             <el-form-item label="所属项目" prop="projectId">
               <el-select v-model="budgetForm.projectId" placeholder="选择项目" style="width: 100%" :disabled="isEditMode">
                 <el-option v-for="project in projectOptions" :key="project.id" :label="project.name" :value="project.id" />
@@ -275,7 +275,7 @@
           </el-col>
         </el-row>
         <el-row :gutter="20">
-          <el-col :span="12">
+          <el-col :xs="24" :sm="12" :span="12">
             <el-form-item label="开始日期" prop="startDate">
               <el-date-picker
                 v-model="budgetForm.startDate"
@@ -287,7 +287,7 @@
               />
             </el-form-item>
           </el-col>
-          <el-col :span="12">
+          <el-col :xs="24" :sm="12" :span="12">
             <el-form-item label="结束日期" prop="endDate">
               <el-date-picker
                 v-model="budgetForm.endDate"
@@ -1082,6 +1082,18 @@ onMounted(() => {
 
   .budget-search-actions {
     margin-left: 0;
+  }
+}
+
+@media (max-width: 768px) {
+  .charts-container {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+
+  .statistics-card {
+    margin-bottom: 12px;
   }
 }
 

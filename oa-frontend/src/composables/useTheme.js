@@ -47,6 +47,12 @@ export function useTheme() {
 
     // 设置data属性，方便CSS选择器使用
     root.setAttribute('data-theme', actualTheme.replace('theme-', ''))
+
+    // 同步浏览器状态栏主题色
+    const themeColorMeta = document.querySelector?.('meta[name="theme-color"]')
+    if (themeColorMeta) {
+      themeColorMeta.setAttribute('content', isDarkMode.value ? '#1F1F1F' : '#FFFFFF')
+    }
     
     // 存储到localStorage
     localStorage.setItem(THEME_KEY, theme)

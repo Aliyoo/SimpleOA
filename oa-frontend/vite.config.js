@@ -26,6 +26,20 @@ export default defineConfig({
       }
     }
   },
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (!id.includes('node_modules')) return undefined
+          if (/node_modules\/(vue|vue-router|pinia|@vue)\//.test(id)) return 'vue-vendor'
+          if (/node_modules\/(element-plus|@element-plus)\//.test(id)) return 'element-plus'
+          if (/node_modules\/(echarts|zrender)\//.test(id)) return 'echarts'
+          if (/node_modules\/@fullcalendar\//.test(id)) return 'fullcalendar'
+          return undefined
+        }
+      }
+    }
+  },
   test: {
     environment: 'happy-dom',
     globals: true

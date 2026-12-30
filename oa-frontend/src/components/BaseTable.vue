@@ -35,8 +35,178 @@
       </div>
     </div>
 
-    <!-- 表格 -->
+    <!-- 移动端自动卡片模式 -->
+    <div v-if="shouldRenderMobileCards" v-loading="loading" class="base-table-mobile-cards" role="list">
+      <template v-if="tableData && tableData.length > 0">
+        <article
+          v-for="(row, rowIndex) in tableData"
+          :key="getCardRowKey(row, rowIndex)"
+          class="base-table-mobile-card"
+          role="listitem"
+          @click="handleRowClick(row, null, $event)"
+        >
+          <slot
+            name="mobile-card"
+            :row="row"
+            :index="rowIndex"
+            :columns="visibleColumnsForCards"
+          >
+            <header class="base-table-mobile-card__header">
+              <el-checkbox
+                v-if="showSelection"
+                class="base-table-mobile-card__checkbox"
+                :model-value="isRowSelected(row, rowIndex)"
+                :disabled="!isRowSelectable(row, rowIndex)"
+                :aria-label="`选择第 ${rowIndex + 1} 条记录`"
+                @click.stop
+                @change="(checked) => toggleMobileRowSelection(row, rowIndex, checked)"
+              />
+              <div class="base-table-mobile-card__title">
+                <template v-if="primaryColumn">
+                  <slot
+                    v-if="primaryColumn.slot"
+                    :name="primaryColumn.slot"
+                    :row="row"
+                    :column="{ label: primaryColumn.label, property: primaryColumn.prop }"
+                    :$index="rowIndex"
+                    :value="getColumnValue(row, primaryColumn)"
+                  />
+                  <component
+                    :is="primaryColumn.render"
+                    v-else-if="primaryColumn.render"
+                    :row="row"
+                    :column="primaryColumn"
+                    :value="getColumnValue(row, primaryColumn)"
+                    :index="rowIndex"
+                  />
+                  <template v-else-if="primaryColumn.formatter">
+                    {{
+                      primaryColumn.formatter(
+                        row,
+                        { label: primaryColumn.label, property: primaryColumn.prop },
+                        getColumnValue(row, primaryColumn),
+                        rowIndex
+                      )
+                    }}
+                  </template>
+                  <template v-else>{{ formatCardValue(getColumnValue(row, primaryColumn)) }}</template>
+                </template>
+              </div>
+              <div v-if="statusColumn" class="base-table-mobile-card__status">
+                <slot
+                  v-if="statusColumn.slot"
+                  :name="statusColumn.slot"
+                  :row="row"
+                  :column="{ label: statusColumn.label, property: statusColumn.prop }"
+                  :$index="rowIndex"
+                  :value="getColumnValue(row, statusColumn)"
+                />
+                <component
+                  :is="statusColumn.render"
+                  v-else-if="statusColumn.render"
+                  :row="row"
+                  :column="statusColumn"
+                  :value="getColumnValue(row, statusColumn)"
+                  :index="rowIndex"
+                />
+                <template v-else-if="statusColumn.formatter">
+                  {{
+                    statusColumn.formatter(
+                      row,
+                      { label: statusColumn.label, property: statusColumn.prop },
+                      getColumnValue(row, statusColumn),
+                      rowIndex
+                    )
+                  }}
+                </template>
+                <template v-else>{{ formatCardValue(getColumnValue(row, statusColumn)) }}</template>
+              </div>
+            </header>
+
+            <dl v-if="detailColumnsForCards.length" class="base-table-mobile-card__details">
+              <template v-for="col in detailColumnsForCards" :key="col.prop || col.slot || col.label">
+                <dt>{{ col.label }}</dt>
+                <dd>
+                  <slot
+                    v-if="col.slot"
+                    :name="col.slot"
+                    :row="row"
+                    :column="{ label: col.label, property: col.prop }"
+                    :$index="rowIndex"
+                    :value="getColumnValue(row, col)"
+                  />
+                  <component
+                    :is="col.render"
+                    v-else-if="col.render"
+                    :row="row"
+                    :column="col"
+                    :value="getColumnValue(row, col)"
+                    :index="rowIndex"
+                  />
+                  <template v-else-if="col.formatter">
+                    {{
+                      col.formatter(
+                        row,
+                        { label: col.label, property: col.prop },
+                        getColumnValue(row, col),
+                        rowIndex
+                      )
+                    }}
+                  </template>
+                  <template v-else>{{ formatCardValue(getColumnValue(row, col)) }}</template>
+                </dd>
+              </template>
+            </dl>
+
+            <footer
+              v-if="actionInlineColumns.length || showActionColumn"
+              class="base-table-mobile-card__actions"
+              @click.stop
+            >
+              <template v-for="actionCol in actionInlineColumns" :key="actionCol.prop || actionCol.slot || actionCol.label">
+                <slot
+                  v-if="actionCol.slot"
+                  :name="actionCol.slot"
+                  :row="row"
+                  :column="{ label: actionCol.label, property: actionCol.prop }"
+                  :$index="rowIndex"
+                  :value="getColumnValue(row, actionCol)"
+                />
+              </template>
+              <slot
+                v-if="showActionColumn"
+                name="action"
+                :row="row"
+                :column="{ label: actionColumnLabel }"
+                :$index="rowIndex"
+              >
+                <el-button
+                  v-for="(action, index) in actions"
+                  :key="index"
+                  :type="action.type || 'primary'"
+                  :size="action.size || 'small'"
+                  :icon="action.icon"
+                  :disabled="action.disabled && action.disabled(row, rowIndex)"
+                  :loading="action.loading && action.loading(row, rowIndex)"
+                  :link="action.link"
+                  :text="action.text"
+                  @click="handleAction(action, row, rowIndex)"
+                >
+                  {{ action.label }}
+                </el-button>
+              </slot>
+            </footer>
+          </slot>
+        </article>
+      </template>
+      <slot v-else-if="!loading" name="empty">
+        <el-empty :description="emptyText || '暂无数据'" />
+      </slot>
+    </div>
+
+    <!-- 桌面端表格 -->
     <el-table
+      v-else
       ref="tableRef"
       v-bind="tableProps"
       :data="tableData"
@@ -102,7 +272,7 @@
         :width="selectionWidth"
         :selectable="selectable"
         :reserve-selection="reserveSelection"
-        fixed
+        :fixed="!isMobile"
       />
 
       <!-- 索引列 -->
@@ -112,7 +282,7 @@
         :label="indexLabel"
         :width="indexWidth"
         :index="indexMethod"
-        fixed
+        :fixed="!isMobile"
       />
 
       <!-- 动态列 -->
@@ -124,7 +294,7 @@
           :type="column.type"
           :width="column.width"
           :min-width="column.minWidth"
-          :fixed="column.fixed"
+          :fixed="isMobile ? false : column.fixed"
           :sortable="column.sortable"
           :sort-method="column.sortMethod"
           :sort-by="column.sortBy"
@@ -188,7 +358,7 @@
         v-if="showActionColumn"
         :label="actionColumnLabel"
         :width="actionColumnWidth"
-        :fixed="actionColumnFixed"
+        :fixed="isMobile ? false : actionColumnFixed"
         :align="actionColumnAlign"
         :show-overflow-tooltip="false"
       >
@@ -232,9 +402,9 @@
         v-model:page-size="pageSize"
         :page-sizes="pageSizes"
         :total="total"
-        :layout="paginationLayout"
+        :layout="computedPaginationLayout"
         :background="paginationBackground"
-        :small="paginationSmall"
+        :small="isMobile || paginationSmall"
         :disabled="paginationDisabled"
         @size-change="handleSizeChange"
         @current-change="handlePageChange"
@@ -264,6 +434,7 @@
 <script setup>
 import { ref, computed, watch, nextTick, useAttrs, useSlots } from 'vue'
 import { Refresh, Setting } from '@element-plus/icons-vue'
+import { useViewport } from '@/composables/useViewport'
 
 const props = defineProps({
   // 表格数据
@@ -601,6 +772,11 @@ const props = defineProps({
   exportFileName: {
     type: String,
     default: 'table-data'
+  },
+  // 移动端是否自动切换为卡片视图
+  mobileCardMode: {
+    type: Boolean,
+    default: true
   }
 })
 
@@ -634,12 +810,65 @@ const emit = defineEmits([
 
 const attrs = useAttrs()
 const slots = useSlots()
+const { isMobile } = useViewport()
 
 // 表格引用
 const tableRef = ref(null)
 
 // 表格数据
 const tableData = computed(() => props.data)
+
+const isInlineActionColumn = (column) => {
+  const prop = String(column?.prop || '').toLowerCase()
+  const slot = String(column?.slot || '').toLowerCase()
+  const label = String(column?.label || '')
+  return prop === 'action' || prop === 'actions' || slot === 'action' || slot === 'actions' || label === '操作'
+}
+
+const isStatusColumn = (column) => {
+  const prop = String(column?.prop || '').toLowerCase()
+  const slot = String(column?.slot || '').toLowerCase()
+  const label = String(column?.label || '')
+  return prop.includes('status') || prop.includes('enabled') || slot.includes('status') || slot.includes('enabled') || label.includes('状态')
+}
+
+const visibleColumnsForCards = computed(() =>
+  (props.columns || []).filter(
+    (col) => !col.hidden && col.show !== false && !['selection', 'index', 'expand'].includes(col.type)
+  )
+)
+
+const actionInlineColumns = computed(() => visibleColumnsForCards.value.filter(isInlineActionColumn))
+
+const dataColumnsForCards = computed(() =>
+  visibleColumnsForCards.value.filter((col) => !isInlineActionColumn(col))
+)
+
+const primaryColumn = computed(() => dataColumnsForCards.value[0] || null)
+
+const statusColumn = computed(
+  () => dataColumnsForCards.value.slice(1).find(isStatusColumn) || null
+)
+
+const detailColumnsForCards = computed(() =>
+  dataColumnsForCards.value.filter((col) => col !== primaryColumn.value && col !== statusColumn.value)
+)
+
+const shouldRenderMobileCards = computed(
+  () => isMobile.value && props.mobileCardMode && dataColumnsForCards.value.length > 0
+)
+
+const computedPaginationLayout = computed(() =>
+  isMobile.value ? 'prev, pager, next' : props.paginationLayout
+)
+
+const formatCardValue = (value) => (value === '' || value == null ? '-' : value)
+
+const getCardRowKey = (row, index) => {
+  if (typeof props.rowKey === 'function') return props.rowKey(row)
+  if (typeof props.rowKey === 'string' && row && row[props.rowKey] != null) return row[props.rowKey]
+  return row?.id ?? index
+}
 
 // 当前页码（内部状态）
 const internalCurrentPage = ref(props.currentPage)
@@ -727,6 +956,32 @@ const handleSelectAll = (selection) => {
 const handleSelectionChange = (selection) => {
   selectedRows.value = selection
   emit('selection-change', selection)
+}
+
+const isRowSelectable = (row, rowIndex) => {
+  if (typeof props.selectable === 'function') {
+    return props.selectable(row, rowIndex) !== false
+  }
+  return true
+}
+
+const isRowSelected = (row, rowIndex) => {
+  const targetKey = getCardRowKey(row, rowIndex)
+  return selectedRows.value.some((item, idx) => item === row || getCardRowKey(item, idx) === targetKey)
+}
+
+const toggleMobileRowSelection = (row, rowIndex, checked) => {
+  if (!isRowSelectable(row, rowIndex)) return
+  const targetKey = getCardRowKey(row, rowIndex)
+  const next = selectedRows.value.filter(
+    (item, idx) => item !== row && getCardRowKey(item, idx) !== targetKey
+  )
+  if (checked) {
+    next.push(row)
+  }
+  selectedRows.value = next
+  emit('select', next, row)
+  emit('selection-change', next)
 }
 
 // 处理单元格鼠标进入
@@ -858,14 +1113,36 @@ defineExpose({
   tableRef,
   // 清除选择
   clearSelection: () => {
+    if (shouldRenderMobileCards.value) {
+      selectedRows.value = []
+      emit('selection-change', [])
+      return
+    }
     tableRef.value?.clearSelection()
   },
   // 切换某行的选中状态
   toggleRowSelection: (row, selected) => {
+    if (shouldRenderMobileCards.value) {
+      const idx = tableData.value.indexOf(row)
+      const isSelected = isRowSelected(row, idx)
+      const nextChecked = selected === undefined ? !isSelected : Boolean(selected)
+      toggleMobileRowSelection(row, idx >= 0 ? idx : 0, nextChecked)
+      return
+    }
     tableRef.value?.toggleRowSelection(row, selected)
   },
   // 切换全选
   toggleAllSelection: () => {
+    if (shouldRenderMobileCards.value) {
+      const selectableRows = tableData.value.filter((row, idx) => isRowSelectable(row, idx))
+      const allSelected =
+        selectableRows.length > 0 &&
+        selectableRows.every((row, idx) => isRowSelected(row, idx))
+      selectedRows.value = allSelected ? [] : [...selectableRows]
+      emit('select-all', selectedRows.value)
+      emit('selection-change', selectedRows.value)
+      return
+    }
     tableRef.value?.toggleAllSelection()
   },
   // 设置当前行
@@ -976,9 +1253,94 @@ defineExpose({
       }
     }
 
+    .base-table-mobile-cards {
+      display: grid;
+      gap: 10px;
+    }
+
+    .base-table-mobile-card {
+      padding: 12px;
+      background: var(--oa-bg-card);
+      border: 1px solid var(--oa-border-light);
+      border-radius: var(--oa-border-radius-base);
+      box-shadow: var(--oa-shadow-sm);
+    }
+
+    .base-table-mobile-card__header {
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr) auto;
+      gap: 8px;
+      align-items: start;
+    }
+
+    .base-table-mobile-card__checkbox {
+      min-width: 44px;
+      min-height: 44px;
+      margin: -10px 0 -10px -10px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .base-table-mobile-card__title {
+      grid-column: auto;
+      font-size: var(--oa-font-size-base);
+      font-weight: var(--oa-font-weight-medium);
+      color: var(--oa-text-primary);
+      line-height: 1.45;
+      min-width: 0;
+      overflow-wrap: anywhere;
+    }
+
+    .base-table-mobile-card__header:not(:has(.base-table-mobile-card__checkbox)) {
+      grid-template-columns: minmax(0, 1fr) auto;
+    }
+
+    .base-table-mobile-card__status {
+      flex-shrink: 0;
+    }
+
+    .base-table-mobile-card__details {
+      display: grid;
+      grid-template-columns: minmax(76px, 34%) minmax(0, 1fr);
+      gap: 6px 10px;
+      margin: 10px 0 0;
+      padding-top: 10px;
+      border-top: 1px solid var(--oa-border-lighter);
+      font-size: var(--oa-font-size-sm);
+
+      dt {
+        color: var(--oa-text-secondary);
+        margin: 0;
+      }
+
+      dd {
+        color: var(--oa-text-regular);
+        margin: 0;
+        min-width: 0;
+        overflow-wrap: anywhere;
+      }
+    }
+
+    .base-table-mobile-card__actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 10px;
+      padding-top: 10px;
+      border-top: 1px solid var(--oa-border-lighter);
+
+      :deep(.el-button) {
+        flex: 1 1 auto;
+        min-height: 44px;
+        margin-left: 0;
+      }
+    }
+
     .table-pagination {
       margin-top: var(--oa-spacing-sm);
       padding-bottom: var(--oa-spacing-sm);
+      justify-content: center;
       overflow-x: auto;
 
       :deep(.el-pagination) {

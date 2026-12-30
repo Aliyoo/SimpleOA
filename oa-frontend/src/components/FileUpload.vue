@@ -1,31 +1,49 @@
 <template>
   <div class="file-upload-container">
-    <el-upload
-      v-model:file-list="internalFileList"
-      :http-request="customUpload"
-      :auto-upload="autoUpload"
-      :limit="limit"
-      :multiple="multiple"
-      :accept="accept"
-      :on-success="handleUploadSuccess"
-      :on-error="handleUploadError"
-      :on-exceed="handleExceed"
-      :on-remove="handleRemove"
-      :on-progress="handleProgress"
-      :before-upload="beforeUpload"
-      :show-file-list="false"
-      :disabled="disabled"
-    >
-      <el-button :type="buttonType" :disabled="disabled">
-        <el-icon><Upload /></el-icon>
-        <span>{{ buttonText }}</span>
-      </el-button>
-      <template #tip>
-        <div class="el-upload__tip" v-if="tip">
-          {{ tip }}
-        </div>
+    <div class="upload-trigger-group">
+      <el-upload
+        v-model:file-list="internalFileList"
+        :http-request="customUpload"
+        :auto-upload="autoUpload"
+        :limit="limit"
+        :multiple="multiple"
+        :accept="accept"
+        :on-success="handleUploadSuccess"
+        :on-error="handleUploadError"
+        :on-exceed="handleExceed"
+        :on-remove="handleRemove"
+        :on-progress="handleProgress"
+        :before-upload="beforeUpload"
+        :show-file-list="false"
+        :disabled="disabled"
+      >
+        <el-button class="upload-action-btn" :type="buttonType" :disabled="disabled">
+          <el-icon><Upload /></el-icon>
+          <span>{{ buttonText }}</span>
+        </el-button>
+        <template #tip>
+          <div class="el-upload__tip" v-if="tip">
+            {{ tip }}
+          </div>
+        </template>
+      </el-upload>
+      <template v-if="isMobile && !disabled && acceptSupportsImages">
+        <input
+          ref="cameraInputRef"
+          type="file"
+          accept="image/*"
+          capture="environment"
+          class="camera-file-input"
+          tabindex="-1"
+          aria-hidden="true"
+          @change="handleCameraCapture"
+        />
+        <el-button class="upload-action-btn camera-upload-btn" plain :disabled="disabled" @click="triggerCameraInput">
+          <el-icon><Camera /></el-icon>
+          <span>拍照上传</span>
+        </el-button>
       </template>
-    </el-upload>
+    </div>
 
     <!-- 自定义文件列表 -->
     <div v-if="internalFileList.length > 0" class="file-list-container">
@@ -72,10 +90,12 @@
         <div class="file-actions">
           <el-button
             v-if="file.status === 'success' && !disabled"
+            class="file-delete-btn"
             type="danger"
             :icon="Delete"
             circle
             size="small"
+            aria-label="删除附件"
             @click="handleRemoveFile(file)"
           />
         </div>
@@ -87,8 +107,12 @@
 <script setup>
 import { ref, computed, watch } from 'vue'
 import { ElMessage } from 'element-plus'
-import { Upload, Delete, Document, Grid, Folder } from '@element-plus/icons-vue'
+import { Upload, Delete, Document, Grid, Folder, Camera } from '@element-plus/icons-vue'
 import api from '../utils/axios.js'
+import { useViewport } from '../composables/useViewport'
+
+const { isMobile } = useViewport()
+const cameraInputRef = ref(null)
 
 const props = defineProps({
   // 文件列表（v-model）
@@ -450,6 +474,48 @@ const getImagePreviewList = () => {
     .map(file => file.url)
 }
 
+const acceptSupportsImages = computed(
+  () => !props.accept || /image\/|\.(jpg|jpeg|png|gif|webp|bmp)/i.test(props.accept)
+)
+
+const triggerCameraInput = () => {
+  cameraInputRef.value?.click()
+}
+
+const handleCameraCapture = (event) => {
+  const files = Array.from(event.target?.files || [])
+  if (event.target) event.target.value = ''
+  if (!files.length) return
+
+  if (internalFileList.value.length + files.length > props.limit) {
+    handleExceed(files, internalFileList.value)
+    return
+  }
+
+  files.forEach((rawFile) => {
+    if (!beforeUpload(rawFile)) return
+    const uid = `cam-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
+    const previewUrl = typeof URL !== 'undefined' && URL.createObjectURL ? URL.createObjectURL(rawFile) : ''
+    const fileEntry = {
+      uid,
+      name: rawFile.name || `photo-${Date.now()}.jpg`,
+      size: rawFile.size,
+      type: rawFile.type,
+      url: previewUrl,
+      status: 'uploading',
+      percentage: 0,
+      raw: rawFile
+    }
+    internalFileList.value.push(fileEntry)
+    customUpload({
+      file: Object.assign(rawFile, { uid }),
+      onProgress: (progressEvent) => handleProgress(progressEvent, fileEntry),
+      onSuccess: (response) => handleUploadSuccess(response, fileEntry),
+      onError: (error) => handleUploadError(error, fileEntry)
+    })
+  })
+}
+
 // 获取图片在预览列表中的索引
 const getImageIndex = (file) => {
   const imageList = getImagePreviewList()
@@ -460,6 +526,21 @@ const getImageIndex = (file) => {
 <style scoped>
 .file-upload-container {
   width: 100%;
+}
+
+.upload-trigger-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.camera-file-input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
 }
 
 .file-list-container {
@@ -474,8 +555,8 @@ const getImageIndex = (file) => {
   position: relative;
   width: 120px !important;
   height: 160px !important;
-  background: #fff;
-  border: 1px solid #dcdfe6;
+  background: var(--oa-bg-card);
+  border: 1px solid var(--oa-border-base);
   border-radius: 8px;
   padding: 8px;
   box-sizing: border-box;
@@ -486,8 +567,8 @@ const getImageIndex = (file) => {
 }
 
 .file-card:hover {
-  border-color: #409eff;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+  border-color: var(--oa-primary-color);
+  box-shadow: var(--oa-shadow-light);
   transform: translateY(-2px);
 }
 
@@ -501,7 +582,7 @@ const getImageIndex = (file) => {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: #f5f7fa;
+  background: var(--oa-bg-secondary);
   border-radius: 6px;
   margin-bottom: 8px;
   overflow: hidden;
@@ -535,7 +616,7 @@ const getImageIndex = (file) => {
 
 .file-name {
   font-size: 12px;
-  color: #606266;
+  color: var(--oa-text-regular);
   margin-bottom: 4px;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -545,7 +626,7 @@ const getImageIndex = (file) => {
 
 .file-size {
   font-size: 11px;
-  color: #909399;
+  color: var(--oa-text-secondary);
   line-height: 1;
 }
 
@@ -556,6 +637,16 @@ const getImageIndex = (file) => {
   opacity: 0;
   transition: opacity 0.3s;
   z-index: 10;
+}
+
+.file-delete-btn {
+  position: relative;
+}
+
+.file-delete-btn::after {
+  content: '';
+  position: absolute;
+  inset: -10px;
 }
 
 .file-card:hover .file-actions {
@@ -571,7 +662,37 @@ const getImageIndex = (file) => {
 
 :deep(.el-upload__tip) {
   margin-top: 8px;
-  color: #909399;
+  color: var(--oa-text-secondary);
   font-size: 12px;
+}
+
+@media (hover: none), (max-width: 768px) {
+  .file-actions {
+    opacity: 1;
+  }
+
+  .upload-action-btn {
+    min-height: 44px;
+  }
+}
+
+@media (max-width: 768px) {
+  .file-list-container {
+    display: grid !important;
+    grid-template-columns: repeat(auto-fill, minmax(100px, 1fr));
+    gap: 10px !important;
+  }
+
+  .file-card {
+    width: 100% !important;
+    height: auto !important;
+    min-height: 148px;
+  }
+
+  .file-preview {
+    width: 100% !important;
+    height: auto !important;
+    aspect-ratio: 1 / 1;
+  }
 }
 </style>

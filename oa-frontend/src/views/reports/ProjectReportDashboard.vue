@@ -15,7 +15,7 @@
             </el-select>
           </el-form-item>
           <el-form-item label="时间范围">
-            <el-date-picker
+            <OaDateRangePicker
               v-model="dateRange"
               type="daterange"
               range-separator="至"
@@ -48,7 +48,7 @@
       <template v-else-if="hrReport && expenseReport">
         <!-- 概览卡片 -->
         <el-row :gutter="20" class="summary-cards">
-          <el-col :span="12">
+          <el-col :xs="24" :sm="24" :md="12" :span="12" class="report-grid-col">
             <el-card class="summary-card hr-summary">
               <div class="card-title">总人力投入工时</div>
               <div class="card-value">{{ hrReport.totalHours?.toFixed(1) || 0 }} 小时</div>
@@ -58,7 +58,7 @@
               </div>
             </el-card>
           </el-col>
-          <el-col :span="12">
+          <el-col :xs="24" :sm="24" :md="12" :span="12" class="report-grid-col">
             <el-card class="summary-card expense-summary">
               <div class="card-title">实际报单开销金额</div>
               <div class="card-value">￥{{ expenseReport.totalExpense?.toFixed(2) || 0 }}</div>
@@ -67,9 +67,9 @@
           </el-col>
         </el-row>
 
-        <el-row :gutter="20" style="margin-top: 20px;">
+        <el-row :gutter="20" class="report-detail-row" style="margin-top: 20px;">
           <!-- 人力投入明细 -->
-          <el-col :span="12">
+          <el-col :xs="24" :sm="24" :md="12" :span="12" class="report-grid-col">
             <el-card class="oa-section-card">
               <template #header>
                 <div class="oa-section-header">
@@ -93,7 +93,7 @@
           </el-col>
           
           <!-- 费用开销分类明细 -->
-          <el-col :span="12">
+          <el-col :xs="24" :sm="24" :md="12" :span="12" class="report-grid-col">
             <el-card class="oa-section-card">
               <template #header>
                 <div class="oa-section-header">
@@ -127,6 +127,7 @@ import api from '@/utils/axios'
 import { ElMessage } from 'element-plus'
 import { Loading } from '@element-plus/icons-vue'
 import { formatRoleLabel } from '@/utils/displayNames'
+import OaDateRangePicker from '@/components/OaDateRangePicker.vue'
 
 const route = useRoute()
 const projectList = ref([])
@@ -278,5 +279,29 @@ onMounted(() => {
 .card-desc {
   font-size: 13px;
   color: #909399;
+}
+
+@media (max-width: 768px) {
+  .search-section {
+    padding: 12px;
+    margin-bottom: 12px;
+  }
+
+  .report-grid-col {
+    margin-bottom: 12px;
+  }
+
+  .summary-cards {
+    margin-bottom: 8px;
+  }
+
+  .report-detail-row {
+    margin-top: 8px !important;
+  }
+
+  .card-value {
+    font-size: 22px;
+    overflow-wrap: anywhere;
+  }
 }
 </style>

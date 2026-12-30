@@ -6,7 +6,7 @@
         <el-form :inline="true" :model="filterForm" class="filter-form">
           <!-- 日期范围筛选 -->
           <el-form-item label="创建日期">
-            <el-date-picker
+            <OaDateRangePicker
               v-model="filterForm.dateRange"
               type="daterange"
               range-separator="至"
@@ -391,15 +391,22 @@
         <el-tab-pane label="预算审批" name="BUDGET" lazy>
           <div class="oa-table-card">
             <BaseTable
+              class="desktop-approval-table"
               :data="getApprovalsByType('BUDGET')"
               :columns="budgetApprovalColumns"
+              :show-selection="true"
+              :selectable="isSelectable"
+              :show-action-column="true"
+              action-column-width="220"
+              action-column-fixed="right"
               :loading="loading"
               :current-page="currentPage"
               :page-size="pageSize"
               :total="getApprovalsTotalByType('BUDGET')"
               :show-pagination="getApprovalsTotalByType('BUDGET') > 0"
+              @selection-change="handleSelectionChange"
               @size-change="handleSizeChange"
-              @current-change="handleCurrentChange"
+              @page-change="handleCurrentChange"
             >
               <template #budgetName="{ row }">{{ row.budget?.name || '-' }}</template>
               <template #projectName="{ row }">{{ row.budget?.project?.name || '-' }}</template>
@@ -411,7 +418,7 @@
               <template #version="{ row }">v{{ row.budget?.version || 1 }}</template>
               <template #totalAmount="{ row }">{{ formatMoney(row.budget?.totalAmount || 0) }}</template>
               <template #status="{ row }">
-                <el-tag :type="getStatusType(row.status)" size="small">{{ getStatusText(row.status) }}</el-tag>
+                <el-tag :type="getStatusTagType(row.status)" size="small">{{ getStatusText(row.status) }}</el-tag>
               </template>
               <template #createTime="{ row }">{{ formatDateTime(row.createTime) }}</template>
               <template #action="{ row }">
@@ -424,9 +431,35 @@
                 >
               </template>
             </BaseTable>
+            <MobileApprovalCards
+              :approvals="getApprovalsByType('BUDGET')"
+              request-type="BUDGET"
+              :selected-approvals="selectedApprovals"
+              :loading="loading"
+              :current-page="currentPage"
+              :page-size="pageSize"
+              :total="getApprovalsTotalByType('BUDGET')"
+              :format-date="formatDate"
+              :format-date-time="formatDateTime"
+              :format-money="formatMoney"
+              @selection-change="handleSelectionChange"
+              @view="handleView"
+              @approve="handleApprove"
+              @reject="handleReject"
+              @page-change="handleCurrentChange"
+            />
           </div>
         </el-tab-pane>
       </el-tabs>
+
+      <div v-if="selectedApprovals.length > 0" class="mobile-batch-bar" role="region" aria-label="批量审批操作">
+        <span class="mobile-batch-bar__count">已选 {{ selectedApprovals.length }} 项</span>
+        <div class="mobile-batch-bar__actions">
+          <el-button type="success" @click="handleBatchApprove">批量通过</el-button>
+          <el-button type="danger" @click="handleBatchReject">批量拒绝</el-button>
+          <el-button @click="selectedApprovals = []">清空</el-button>
+        </div>
+      </div>
     </div>
 
     <!-- 报销详情弹框 -->
@@ -442,7 +475,10 @@
       v-if="genericDetailVisible"
       :visible="genericDetailVisible"
       :approval="currentGenericDetail"
+      :can-act="Boolean(currentGenericDetail && isApprovalActionable(currentGenericDetail))"
       @close="closeGenericDetailDialog"
+      @approve="handleDialogApprove"
+      @reject="handleDialogReject"
     />
   </div>
 </template>
@@ -452,7 +488,7 @@ import { ref, onMounted, defineAsyncComponent } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import api from '../utils/axios'
-import { BaseTable, MobileApprovalCards } from '../components'
+import { BaseTable, MobileApprovalCards, OaDateRangePicker } from '../components'
 import {
   formatMoney,
   formatDate,
@@ -744,6 +780,16 @@ const closeDetailDialog = () => {
 const closeGenericDetailDialog = () => {
   genericDetailVisible.value = false
   currentGenericDetail.value = null
+}
+
+const handleDialogApprove = async (approval) => {
+  closeGenericDetailDialog()
+  await handleApprove(approval)
+}
+
+const handleDialogReject = async (approval) => {
+  closeGenericDetailDialog()
+  await handleReject(approval)
 }
 
 const handleApprove = async (approval) => {
@@ -1160,6 +1206,10 @@ onMounted(async () => {
   margin-top: 20px;
 }
 
+.mobile-batch-bar {
+  display: none;
+}
+
 /* 响应式设计 */
 @media (max-width: 768px) {
   .desktop-approval-table {
@@ -1182,6 +1232,43 @@ onMounted(async () => {
 
   .operation-container .el-button {
     width: 100%;
+    margin-left: 0;
+    min-height: 44px;
+  }
+
+  .mobile-batch-bar {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: calc(var(--oa-mobile-nav-height) + env(safe-area-inset-bottom, 0px));
+    z-index: calc(var(--oa-z-index-navigation) + 10);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 10px 12px;
+    background: var(--oa-bg-white);
+    border-top: 1px solid var(--oa-border-light);
+    box-shadow: 0 -2px 10px rgba(0, 0, 0, 0.08);
+  }
+
+  .mobile-batch-bar__count {
+    font-size: var(--oa-font-size-sm);
+    font-weight: var(--oa-font-weight-medium);
+    color: var(--oa-text-primary);
+  }
+
+  .mobile-batch-bar__actions {
+    display: flex;
+    flex: 1 1 auto;
+    justify-content: flex-end;
+    gap: 8px;
+  }
+
+  .mobile-batch-bar__actions :deep(.el-button) {
+    min-height: 44px;
+    margin-left: 0;
   }
 }
 </style>

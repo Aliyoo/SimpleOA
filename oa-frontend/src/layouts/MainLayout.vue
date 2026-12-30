@@ -8,6 +8,7 @@
       @click="closeMobileMenu"
     ></button>
     <el-aside
+      id="app-mobile-drawer"
       ref="sidebarRef"
       width="200px"
       class="app-sidebar"
@@ -16,7 +17,26 @@
       aria-label="系统导航"
       @keydown.esc="closeMobileMenu"
       @keydown.tab="trapMobileFocus"
+      @touchstart.passive="onDrawerTouchStart"
+      @touchend.passive="onDrawerTouchEnd"
     >
+      <div class="mobile-drawer-header">
+        <div class="mobile-drawer-user">
+          <el-avatar size="small" :src="userStore.user?.avatar || defaultAvatar" />
+          <span class="mobile-drawer-username">
+            {{ userStore.user?.realName || userStore.user?.name || userStore.user?.username || '用户' }}
+          </span>
+        </div>
+        <el-button
+          class="mobile-drawer-close"
+          text
+          circle
+          aria-label="关闭导航菜单"
+          @click="closeMobileMenu"
+        >
+          <el-icon><Close /></el-icon>
+        </el-button>
+      </div>
       <el-menu
         :default-active="route.path"
         class="el-menu-vertical"
@@ -214,16 +234,29 @@
         </template>
       </el-menu>
     </el-aside>
-    <el-container>
+    <el-container :inert="mobileMenuOpen && isMobile ? true : undefined">
       <el-header>
         <div class="header-container">
           <div class="header-left">
             <el-button
+              v-if="showMobileBack"
+              class="mobile-menu-trigger mobile-back-trigger"
+              text
+              circle
+              aria-label="返回上一页"
+              @click="handleMobileBack"
+            >
+              <el-icon><ArrowLeft /></el-icon>
+            </el-button>
+            <el-button
+              v-else
               class="mobile-menu-trigger"
               ref="mobileMenuTriggerRef"
               text
               circle
               aria-label="打开导航菜单"
+              :aria-expanded="String(mobileMenuOpen)"
+              aria-controls="app-mobile-drawer"
               @click="toggleMobileMenu"
             >
               <el-icon><Menu /></el-icon>
@@ -254,12 +287,12 @@
           </div>
         </div>
       </el-header>
-      <el-main>
+      <el-main :class="{ 'has-mobile-bottom-nav': showMobileBottomNav }">
         <router-view />
       </el-main>
     </el-container>
     <nav
-      v-if="visibleMobileNavItems.length"
+      v-if="showMobileBottomNav"
       class="mobile-bottom-nav"
       aria-label="快捷导航"
       :style="{ gridTemplateColumns: `repeat(${visibleMobileNavItems.length}, minmax(0, 1fr))` }"
@@ -281,17 +314,11 @@
 </template>
 
 <script setup>
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useUserStore } from '../stores/user'
 import defaultAvatar from '@/assets/default-avatar.png'
-import * as ElementPlusIconsVue from '@element-plus/icons-vue'
-import { ArrowDown } from '@element-plus/icons-vue'
-import ThemeToggle from '@/components/ThemeToggle.vue'
-import { getMobileNavigationKind } from '@/utils/mobileNavigation'
-
-// 导入所有需要的图标组件
-const {
+import {
   Odometer,
   OfficeBuilding,
   Clock,
@@ -315,42 +342,106 @@ const {
   Notification,
   Tools,
   SetUp,
-  Menu
-} = ElementPlusIconsVue
+  Menu,
+  Close,
+  ArrowLeft,
+  ArrowDown,
+  House,
+  Files,
+  Edit,
+  Check,
+  Star,
+  Briefcase,
+  CreditCard,
+  Timer,
+  PieChart,
+  Histogram,
+  Grid,
+  Avatar,
+  UserFilled,
+  Management,
+  Memo,
+  Notebook,
+  Stamp
+} from '@element-plus/icons-vue'
+import ThemeToggle from '@/components/ThemeToggle.vue'
+import { useViewport } from '@/composables/useViewport'
+import { getMobileNavConfig, getMobileParentPath, isMobileSubRoute } from '@/utils/mobileNavigation'
+
+const ElementPlusIconsVue = {
+  Odometer,
+  OfficeBuilding,
+  Clock,
+  Calendar,
+  Position,
+  Wallet,
+  Document,
+  Folder,
+  Tickets,
+  List,
+  Connection,
+  Money,
+  Coin,
+  DataAnalysis,
+  Setting,
+  User,
+  Lock,
+  Key,
+  DocumentCopy,
+  Bell,
+  Notification,
+  Tools,
+  SetUp,
+  Menu,
+  Close,
+  ArrowLeft,
+  ArrowDown,
+  House,
+  Files,
+  Edit,
+  Check,
+  Star,
+  Briefcase,
+  CreditCard,
+  Timer,
+  PieChart,
+  Histogram,
+  Grid,
+  Avatar,
+  UserFilled,
+  Management,
+  Memo,
+  Notebook,
+  Stamp
+}
 
 const route = useRoute()
 const router = useRouter()
 const userStore = useUserStore()
+const { isMobile } = useViewport()
 const mobileMenuOpen = ref(false)
 const sidebarRef = ref()
 const mobileMenuTriggerRef = ref()
-const mobileNavItems = computed(() => {
-  const home = { path: '/dashboard', label: '首页', icon: Odometer }
-  const reimbursement = { path: '/reimbursement', label: '报销', icon: Wallet }
-  const approvals = { path: '/approvals', label: '审批', icon: Document }
-  const profile = { path: '/profile', label: '我的', icon: User }
+const drawerTouchStart = ref(null)
 
-  if (getMobileNavigationKind(userStore.user?.roles) === 'manager') {
-    return [
-      home,
-      { path: '/project-manager-time', label: '项目工时', icon: Clock },
-      reimbursement,
-      approvals,
-      profile
-    ]
-  }
+const navIconComponents = {
+  Odometer,
+  Clock,
+  Calendar,
+  Wallet,
+  Document,
+  Tickets,
+  Money,
+  Coin,
+  User
+}
 
-  if (getMobileNavigationKind(userStore.user?.roles) === 'leader') {
-    return [home, approvals, profile]
-  }
-
-  return [
-    home,
-    { path: '/time-management', label: '工时', icon: Clock },
-    reimbursement,
-    profile
-  ]
-})
+const mobileNavItems = computed(() =>
+  getMobileNavConfig(userStore.user?.roles, userStore.isAdmin).map((item) => ({
+    ...item,
+    icon: navIconComponents[item.iconName] || Document
+  }))
+)
 
 const visibleMenuPaths = computed(() => {
   const paths = new Set()
@@ -372,6 +463,9 @@ const visibleMobileNavItems = computed(() => {
   }
   return items.filter((item) => visibleMenuPaths.value.has(item.path))
 })
+
+const showMobileBack = computed(() => isMobile.value && isMobileSubRoute(route))
+const showMobileBottomNav = computed(() => visibleMobileNavItems.value.length > 0 && !showMobileBack.value)
 
 const pageTitle = computed(() => {
   const matched = [...route.matched].reverse()
@@ -430,29 +524,63 @@ const getVisibleChildren = (children) => {
   return children.filter((child) => !child.isHidden)
 }
 
-const isMobileViewport = () => window.innerWidth <= 768
-
 const toggleMobileMenu = async () => {
   mobileMenuOpen.value = !mobileMenuOpen.value
-  if (mobileMenuOpen.value && isMobileViewport()) {
+  if (mobileMenuOpen.value && isMobile.value) {
     await nextTick()
-    sidebarRef.value?.$el?.querySelector('[role="menuitem"], button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])')?.focus()
+    sidebarRef.value?.$el
+      ?.querySelector('[role="menuitem"], button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])')
+      ?.focus()
   }
 }
 
 const closeMobileMenu = () => {
-  const shouldRestoreFocus = mobileMenuOpen.value && isMobileViewport()
+  const shouldRestoreFocus = mobileMenuOpen.value && isMobile.value
   mobileMenuOpen.value = false
   if (shouldRestoreFocus) {
     nextTick(() => mobileMenuTriggerRef.value?.$el?.focus())
   }
 }
 
+const onDrawerTouchStart = (event) => {
+  if (!mobileMenuOpen.value || !isMobile.value) return
+  const touch = event.touches?.[0]
+  if (touch) {
+    drawerTouchStart.value = { x: touch.clientX, y: touch.clientY }
+  }
+}
+
+const onDrawerTouchEnd = (event) => {
+  if (!drawerTouchStart.value || !mobileMenuOpen.value || !isMobile.value) {
+    drawerTouchStart.value = null
+    return
+  }
+  const touch = event.changedTouches?.[0]
+  if (touch) {
+    const dx = touch.clientX - drawerTouchStart.value.x
+    const dy = touch.clientY - drawerTouchStart.value.y
+    if (dx < -60 && Math.abs(dx) > Math.abs(dy)) {
+      closeMobileMenu()
+    }
+  }
+  drawerTouchStart.value = null
+}
+
+const handleMobileBack = () => {
+  if (typeof window !== 'undefined' && window.history?.state?.back) {
+    router.back()
+    return
+  }
+  router.push(getMobileParentPath(route))
+}
+
 const trapMobileFocus = (event) => {
-  if (!mobileMenuOpen.value || !isMobileViewport()) return
-  const focusable = [...(sidebarRef.value?.$el?.querySelectorAll(
-    '[role="menuitem"], button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
-  ) || [])].filter((element) => element.offsetParent !== null)
+  if (!mobileMenuOpen.value || !isMobile.value) return
+  const focusable = [
+    ...(sidebarRef.value?.$el?.querySelectorAll(
+      '[role="menuitem"], button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+    ) || [])
+  ].filter((element) => element.offsetParent !== null)
   if (!focusable.length) return
   const first = focusable[0]
   const last = focusable[focusable.length - 1]
@@ -473,19 +601,16 @@ const navigateTo = (path) => {
 
 const isActiveMobileNav = (path) => route.path === path || route.path.startsWith(`${path}/`)
 
-const closeOnDesktop = () => {
-  if (window.innerWidth > 768) {
-    closeMobileMenu()
-  }
-}
-
 watch(
   () => route.fullPath,
   () => closeMobileMenu()
 )
 
-onMounted(() => window.addEventListener('resize', closeOnDesktop))
-onBeforeUnmount(() => window.removeEventListener('resize', closeOnDesktop))
+watch(isMobile, (mobile) => {
+  if (!mobile && mobileMenuOpen.value) {
+    closeMobileMenu()
+  }
+})
 
 const handleLogout = async () => {
   try {
@@ -562,6 +687,7 @@ const goToProfile = () => {
   z-index: var(--oa-z-index-top);
 }
 
+.mobile-drawer-header,
 .mobile-menu-trigger,
 .mobile-bottom-nav,
 .mobile-menu-backdrop {
@@ -711,6 +837,10 @@ const goToProfile = () => {
     left: 0;
     width: min(84vw, 320px) !important;
     max-width: calc(100vw - var(--oa-safe-area-inline));
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    padding-top: env(safe-area-inset-top, 0px);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
     transform: translateX(-105%);
     transition: transform var(--oa-transition-base);
   }
@@ -719,29 +849,70 @@ const goToProfile = () => {
     transform: translateX(0);
   }
 
+  .mobile-drawer-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--oa-spacing-sm);
+    padding: 12px 12px 12px 16px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+    color: var(--oa-bg-white);
+  }
+
+  .mobile-drawer-user {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+  }
+
+  .mobile-drawer-username {
+    font-size: var(--oa-font-size-base);
+    font-weight: var(--oa-font-weight-medium);
+    color: #fff;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .mobile-drawer-close {
+    min-width: 44px;
+    min-height: 44px;
+    color: #fff;
+    flex-shrink: 0;
+  }
+
   .el-menu-vertical:not(.el-menu--collapse) {
     width: 100%;
-    min-height: 100%;
+    min-height: 0;
   }
-  
+
   .el-main {
     padding: var(--oa-mobile-page-padding);
-    padding-bottom: calc(var(--oa-mobile-page-padding) + var(--oa-mobile-nav-height));
+    padding-bottom: calc(var(--oa-mobile-page-padding) + env(safe-area-inset-bottom, 0px));
     min-width: auto;
-    height: calc(100dvh - var(--oa-header-height));
+    height: calc(100dvh - var(--oa-header-height) - env(safe-area-inset-top, 0px));
   }
-  
+
+  .el-main.has-mobile-bottom-nav {
+    padding-bottom: calc(
+      var(--oa-mobile-page-padding) + var(--oa-mobile-nav-height) + env(safe-area-inset-bottom, 0px)
+    );
+    scroll-padding-bottom: calc(var(--oa-mobile-nav-height) + env(safe-area-inset-bottom, 0px) + 16px);
+  }
+
   .header-container {
     padding: 0;
   }
-  
+
   .header-title {
     display: none;
   }
 
   .el-header {
-    height: var(--oa-header-height);
-    padding: 0 var(--oa-mobile-page-padding);
+    height: calc(var(--oa-header-height) + env(safe-area-inset-top, 0px));
+    padding: env(safe-area-inset-top, 0px) max(var(--oa-mobile-page-padding), env(safe-area-inset-right, 0px)) 0
+      max(var(--oa-mobile-page-padding), env(safe-area-inset-left, 0px));
   }
 
   .mobile-menu-trigger {
@@ -772,6 +943,9 @@ const goToProfile = () => {
   }
 
   .user-dropdown {
+    min-width: 44px;
+    min-height: 44px;
+    justify-content: center;
     padding: var(--oa-spacing-xs);
     font-size: 0;
   }
@@ -827,7 +1001,8 @@ const goToProfile = () => {
   }
 
   .mobile-bottom-nav__item:focus-visible,
-  .mobile-menu-trigger:focus-visible {
+  .mobile-menu-trigger:focus-visible,
+  .mobile-drawer-close:focus-visible {
     outline: 2px solid var(--oa-primary-color);
     outline-offset: 2px;
   }

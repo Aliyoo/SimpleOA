@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest'
 import { mount } from '@vue/test-utils'
 import ApprovalDetailDialog from '../components/ApprovalDetailDialog.vue'
 
-const mountDialog = (approval) =>
+const mountDialog = (approval, extraProps = {}) =>
   mount(ApprovalDetailDialog, {
-    props: { visible: true, approval },
+    props: { visible: true, approval, ...extraProps },
     global: {
       stubs: {
         'el-dialog': {
@@ -16,7 +16,10 @@ const mountDialog = (approval) =>
           template: '<div class="desc-item"><span class="desc-label">{{ label }}</span><slot /></div>'
         },
         'el-tag': { template: '<span><slot /></span>' },
-        'el-button': { template: '<button><slot /></button>' }
+        'el-button': {
+          emits: ['click'],
+          template: '<button @click="$emit(\'click\')"><slot /></button>'
+        }
       }
     }
   })
@@ -141,5 +144,41 @@ describe('ApprovalDetailDialog 通用审批详情弹窗', () => {
     // 除状态外其余字段均为 '-'
     const dashItems = items.filter((item) => item.text().endsWith('-'))
     expect(dashItems.length).toBeGreaterThanOrEqual(7)
+  })
+
+  it('默认不显示同意/拒绝按钮，仅显示关闭按钮', () => {
+    const wrapper = mountDialog({
+      id: 5,
+      requestType: 'WORKTIME',
+      status: 'PENDING',
+      workTimeRecord: { id: 11 }
+    })
+
+    const buttons = wrapper.findAll('button').map((btn) => btn.text())
+    expect(buttons).toEqual(['关闭'])
+    expect(wrapper.text()).not.toContain('同意')
+    expect(wrapper.text()).not.toContain('拒绝')
+  })
+
+  it('canAct 为 true 时显示同意/拒绝按钮并触发对应事件', async () => {
+    const approval = {
+      id: 6,
+      requestType: 'LEAVE',
+      status: 'PENDING',
+      leaveRequest: { id: 12, status: 'PENDING_LEADER_APPROVAL', leaveType: 'ANNUAL_LEAVE' }
+    }
+    const wrapper = mountDialog(approval, { canAct: true })
+
+    const buttons = wrapper.findAll('button')
+    expect(buttons.map((btn) => btn.text())).toEqual(['同意', '拒绝', '关闭'])
+
+    await buttons[0].trigger('click')
+    expect(wrapper.emitted('approve')).toEqual([[approval]])
+
+    await buttons[1].trigger('click')
+    expect(wrapper.emitted('reject')).toEqual([[approval]])
+
+    await buttons[2].trigger('click')
+    expect(wrapper.emitted('close')).toHaveLength(1)
   })
 })

@@ -226,5 +226,10 @@ const themeTooltip = computed(() => {
   .theme-switch-icon {
     font-size: var(--oa-font-size-sm);
   }
+
+  .theme-toggle-btn {
+    width: 44px;
+    height: 44px;
+  }
 }
 </style>

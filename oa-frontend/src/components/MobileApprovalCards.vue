@@ -96,6 +96,8 @@ const getTitle = (approval) => {
     return `出差审批 - ${approval.businessTripRequest.applicant?.realName || approval.businessTripRequest.applicant?.username || '未知用户'}`
   if (approval.reimbursementRequest)
     return `报销审批 - ${approval.reimbursementRequest.title || approval.reimbursementRequest.applicant?.realName || '未命名申请'}`
+  if (approval.budget)
+    return `${approval.requestType === 'BUDGET_CHANGE' ? '预算变更' : '预算初审'} - ${approval.budget.name || '未命名预算'}`
   return '未知审批类型'
 }
 
@@ -110,6 +112,7 @@ const canView = (approval) => {
   if (approval.requestType === 'WORKTIME') return !!approval.workTimeRecord
   if (approval.requestType === 'LEAVE') return !!approval.leaveRequest
   if (approval.requestType === 'BUSINESS_TRIP') return !!approval.businessTripRequest
+  if (approval.requestType === 'BUDGET_APPROVAL' || approval.requestType === 'BUDGET_CHANGE') return !!approval.budget?.id
   return false
 }
 
@@ -171,6 +174,13 @@ const getDetails = (approval) => {
             : props.formatMoney(approval.reimbursementRequest.totalAmount)
       }
     ]
+  if (approval.budget)
+    return [
+      { label: '所属项目', value: approval.budget.project?.name || '-' },
+      { label: '审批类型', value: approval.requestType === 'BUDGET_CHANGE' ? '预算变更' : '预算初审' },
+      { label: '版本', value: `v${approval.budget.version || 1}` },
+      { label: '预算总额', value: props.formatMoney(approval.budget.totalAmount || 0) }
+    ]
   return []
 }
 </script>
@@ -201,8 +211,16 @@ const getDetails = (approval) => {
     gap: 10px;
     align-items: start;
   }
+  .mobile-approval-card__header :deep(.el-checkbox) {
+    min-width: 44px;
+    min-height: 44px;
+    margin: -10px 0 -10px -10px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
   .mobile-approval-card__selection-placeholder {
-    width: 14px;
+    width: 24px;
   }
   .mobile-approval-card__heading h3 {
     margin: 0;
@@ -240,7 +258,7 @@ const getDetails = (approval) => {
   }
   .mobile-approval-card__actions :deep(.el-button) {
     flex: 1 1 calc(50% - 4px);
-    min-height: 36px;
+    min-height: 44px;
     margin-left: 0;
   }
   .mobile-approval-cards__pagination {

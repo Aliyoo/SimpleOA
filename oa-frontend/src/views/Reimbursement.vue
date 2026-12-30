@@ -14,6 +14,15 @@
               style="margin-bottom: 20px"
             />
 
+            <!-- 本地草稿恢复提示 -->
+            <div v-if="showDraftRestoreBanner" class="mobile-draft-banner" role="status">
+              <span>检测到上次未提交的草稿，可一键恢复</span>
+              <div class="mobile-draft-banner__actions">
+                <el-button size="small" type="primary" @click="restoreLocalDraft">恢复草稿</el-button>
+                <el-button size="small" @click="dismissLocalDraft">忽略</el-button>
+              </div>
+            </div>
+
             <!-- 表单区域 -->
             <el-form ref="reimbursementFormRef" :model="reimbursementForm" :rules="formRules" label-width="120px">
               <!-- 基本信息区域 -->
@@ -23,12 +32,12 @@
                 </div>
                 <div class="form-content">
                   <el-row :gutter="20">
-                    <el-col :span="12">
+                    <el-col :xs="24" :sm="12" :span="12">
                       <el-form-item label="报销标题" prop="title">
                         <el-input v-model="reimbursementForm.title" placeholder="请输入报销标题" />
                       </el-form-item>
                     </el-col>
-                    <el-col :span="12">
+                    <el-col :xs="24" :sm="12" :span="12">
                       <el-form-item label="关联项目" prop="projectId">
                         <el-select
                           v-model="reimbursementForm.projectId"
@@ -47,7 +56,7 @@
                     </el-col>
                   </el-row>
                   <el-row :gutter="20">
-                    <el-col :span="12">
+                    <el-col :xs="24" :sm="12" :span="12">
                       <el-form-item label="出差地点">
                         <el-input
                           v-model="reimbursementForm.destination"
@@ -56,9 +65,9 @@
                         />
                       </el-form-item>
                     </el-col>
-                    <el-col :span="12">
+                    <el-col :xs="24" :sm="12" :span="12">
                       <el-form-item label="出差时间段">
-                        <el-date-picker
+                        <OaDateRangePicker
                           v-model="tripRange"
                           type="daterange"
                           value-format="YYYY-MM-DD"
@@ -284,6 +293,7 @@
                           v-model="row.amount"
                           :precision="2"
                           :min="0.01"
+                          inputmode="decimal"
                           @change="validateBudgetAmount(row)"
                         />
                       </el-form-item>
@@ -362,11 +372,22 @@
             </div>
 
             <!-- 操作按钮区域 -->
-            <div class="form-section reimbursement-section oa-section-card">
+            <div class="form-section reimbursement-section oa-section-card reimbursement-apply-actions">
               <div class="form-actions">
                 <el-button size="large" v-throttle:2000="saveDraftReimbursement">保存草稿</el-button>
                 <el-button type="primary" size="large" v-throttle:2000="submitReimbursement">提交审批</el-button>
                 <el-button size="large" @click="resetForm">重置表单</el-button>
+              </div>
+            </div>
+
+            <div v-if="activeTab === 'apply'" class="mobile-reimbursement-sticky-bar" role="region" aria-label="报销汇总与提交">
+              <div class="mobile-reimbursement-sticky-bar__summary">
+                <span class="mobile-reimbursement-sticky-bar__count">共 {{ reimbursementForm.items.length }} 项</span>
+                <strong class="mobile-reimbursement-sticky-bar__amount">合计 {{ formatMoney(totalAmount) }}</strong>
+              </div>
+              <div class="mobile-reimbursement-sticky-bar__actions">
+                <el-button v-throttle:2000="saveDraftReimbursement">保存草稿</el-button>
+                <el-button type="primary" v-throttle:2000="submitReimbursement">提交审批</el-button>
               </div>
             </div>
           </div>
@@ -835,25 +856,11 @@ import { Plus, Search, Delete } from '@element-plus/icons-vue'
 import { useUserStore } from '@/stores/user'
 import { APP_CONFIG } from '../utils/config.js'
 import { formatMoney, formatDate, formatReimbursementStatus, getReimbursementStatusTagType } from '../utils/format.js'
-import { FileUpload, BaseTable } from '../components'
+import { FileUpload, BaseTable, OaDateRangePicker } from '../components'
 import { getReimbursementImportCellValue } from '@/utils/reimbursementImport'
-
-// 重依赖按需动态加载：echarts 只在统计图表渲染时取用，xlsx 只在 Excel 导入时取用，
-// 避免它们被打进报销路由的初始 chunk，拖慢页面首屏。
-let echartsCorePromise = null
-const loadEchartsCore = () =>
-  (echartsCorePromise ??= Promise.all([
-    import('echarts/core'),
-    import('echarts/charts'),
-    import('echarts/components'),
-    import('echarts/renderers')
-  ]).then(([core, charts, components, renderers]) => {
-    core.use([charts.PieChart, components.TooltipComponent, components.LegendComponent, renderers.CanvasRenderer])
-    return core
-  }))
-
-let xlsxModulePromise = null
-const loadXlsx = () => (xlsxModulePromise ??= import('xlsx'))
+import { useLocalDraft } from '@/composables/useLocalDraft'
+import { initEchartsInstance } from '@/utils/echartsLoader'
+import { loadXlsx } from '@/utils/documentPreview'
 
 // 桌面/移动两套视图只挂载当前端的那一套。
 // 此前靠 CSS display:none 切换,另一套仍然完整渲染:
@@ -1131,6 +1138,74 @@ watch(
   }
 )
 
+const localDraft = useLocalDraft(() => `reimbursement-draft-${userStore.user?.id || 'guest'}`)
+const showDraftRestoreBanner = ref(false)
+let draftSaveTimer = null
+let suppressDraftAutoSave = false
+
+const hasSubstantiveDraft = () =>
+  Boolean(
+    reimbursementForm.title?.trim() ||
+      reimbursementForm.projectId ||
+      reimbursementForm.destination?.trim() ||
+      reimbursementForm.tripStart ||
+      reimbursementForm.tripEnd ||
+      reimbursementForm.items.length > 0 ||
+      reimbursementForm.attachments.length > 0
+  )
+
+const scheduleLocalDraftSave = () => {
+  if (suppressDraftAutoSave || reimbursementForm.id) return
+  if (draftSaveTimer) clearTimeout(draftSaveTimer)
+  draftSaveTimer = setTimeout(() => {
+    draftSaveTimer = null
+    if (!reimbursementForm.id && hasSubstantiveDraft()) {
+      localDraft.saveDraft(JSON.parse(JSON.stringify(reimbursementForm)))
+    }
+  }, 500)
+}
+
+const clearLocalDraft = () => {
+  if (draftSaveTimer) {
+    clearTimeout(draftSaveTimer)
+    draftSaveTimer = null
+  }
+  localDraft.clearDraft()
+  showDraftRestoreBanner.value = false
+}
+
+const restoreLocalDraft = () => {
+  const payload = localDraft.loadDraft()
+  if (!payload) {
+    showDraftRestoreBanner.value = false
+    return
+  }
+  suppressDraftAutoSave = true
+  Object.assign(reimbursementForm, {
+    id: null,
+    title: payload.title || '',
+    projectId: payload.projectId ?? null,
+    destination: payload.destination || '',
+    tripStart: payload.tripStart || null,
+    tripEnd: payload.tripEnd || null,
+    items: Array.isArray(payload.items) ? payload.items : [],
+    attachments: Array.isArray(payload.attachments) ? payload.attachments : [],
+    status: null,
+    comment: null
+  })
+  showDraftRestoreBanner.value = false
+  setTimeout(() => {
+    suppressDraftAutoSave = false
+  }, 0)
+  ElMessage.success('已恢复上次未提交的草稿')
+}
+
+const dismissLocalDraft = () => {
+  clearLocalDraft()
+}
+
+watch(reimbursementForm, scheduleLocalDraftSave, { deep: true })
+
 onMounted(async () => {
   // 首先尝试获取用户信息，但不阻塞其他功能
   if (!userStore.user) {
@@ -1144,6 +1219,11 @@ onMounted(async () => {
 
   // 初始化状态选项
   initializeStatusOptions()
+
+  // 检测是否存在本地未提交草稿
+  if (!reimbursementForm.id && localDraft.refreshDraftStatus()) {
+    showDraftRestoreBanner.value = true
+  }
 
   // 继续加载其他数据
   fetchReimbursementList()
@@ -1369,9 +1449,8 @@ const renderChart = async () => {
   const chartDom = document.getElementById('reimbursementStatisticsChart')
   if (!chartDom) return
 
-  const echarts = await loadEchartsCore()
-  // 统计数据为空时 DOM 会被 v-if 销毁重建，优先复用已有实例避免泄漏
-  reimbursementChartInstance = echarts.getInstanceByDom(chartDom) || echarts.init(chartDom)
+  reimbursementChartInstance = await initEchartsInstance(chartDom)
+  if (!reimbursementChartInstance) return
   const option = {
     tooltip: {
       trigger: 'item'
@@ -1404,6 +1483,10 @@ const renderChart = async () => {
 }
 
 onBeforeUnmount(() => {
+  if (draftSaveTimer) {
+    clearTimeout(draftSaveTimer)
+    draftSaveTimer = null
+  }
   reimbursementChartInstance?.dispose()
   reimbursementChartInstance = null
 })
@@ -1444,6 +1527,8 @@ const saveDraftReimbursement = async () => {
       ElMessage.success('报销草稿创建成功')
       reimbursementForm.id = response.data.data.id
     }
+
+    clearLocalDraft()
 
     // 刷新列表
     fetchReimbursementList()
@@ -1503,6 +1588,8 @@ const submitReimbursement = async () => {
 }
 
 const resetForm = () => {
+  clearLocalDraft()
+  suppressDraftAutoSave = true
   // 重置表单数据
   Object.assign(reimbursementForm, {
     id: null,
@@ -1521,6 +1608,9 @@ const resetForm = () => {
   if (reimbursementFormRef.value) {
     reimbursementFormRef.value.resetFields()
   }
+  setTimeout(() => {
+    suppressDraftAutoSave = false
+  }, 0)
 }
 
 // 添加明细项
@@ -2515,6 +2605,85 @@ const handleApprovalCurrentChange = (page) => {
   }
   .mobile-reimbursement-list :deep(.el-pagination) {
     justify-self: center;
+  }
+
+  .reimbursement-apply-actions {
+    margin-bottom: 84px;
+  }
+
+  .mobile-reimbursement-sticky-bar {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: calc(var(--oa-mobile-nav-height) + env(safe-area-inset-bottom, 0px));
+    z-index: calc(var(--oa-z-index-navigation) + 10);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 10px 12px;
+    background: var(--oa-bg-white);
+    border-top: 1px solid var(--oa-border-light);
+    box-shadow: 0 -2px 10px rgba(0, 0, 0, 0.08);
+  }
+
+  .mobile-reimbursement-sticky-bar__summary {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+
+  .mobile-reimbursement-sticky-bar__count {
+    font-size: var(--oa-font-size-xs);
+    color: var(--oa-text-secondary);
+  }
+
+  .mobile-reimbursement-sticky-bar__amount {
+    font-size: var(--oa-font-size-md);
+    color: var(--oa-primary-color);
+    white-space: nowrap;
+  }
+
+  .mobile-reimbursement-sticky-bar__actions {
+    display: flex;
+    gap: 8px;
+    flex-shrink: 0;
+  }
+
+  .mobile-reimbursement-sticky-bar__actions :deep(.el-button) {
+    min-height: 44px;
+    margin-left: 0;
+  }
+}
+
+.mobile-draft-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--oa-primary-light-5);
+  border-radius: var(--oa-border-radius-base);
+  background: var(--oa-primary-light-9);
+  color: var(--oa-text-primary);
+  font-size: var(--oa-font-size-sm);
+}
+
+.mobile-draft-banner__actions {
+  display: flex;
+  gap: 8px;
+}
+
+.mobile-draft-banner__actions :deep(.el-button) {
+  min-height: 36px;
+  margin-left: 0;
+}
+
+@media (min-width: 769px) {
+  .mobile-reimbursement-sticky-bar {
+    display: none;
   }
 }
 

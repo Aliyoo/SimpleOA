@@ -14,4 +14,12 @@ describe('date-only values', () => {
 
     expect(getReimbursementImportCellValue(sheet, 0, 0, 'expenseDate')).toBe('2026-01-02')
   })
+
+  it('supports multi-letter Excel column addressing without loading xlsx', () => {
+    const sheet = {
+      AA2: { v: '100', w: '100' }
+    }
+
+    expect(getReimbursementImportCellValue(sheet, 1, 26, 'amount')).toBe('100')
+  })
 })

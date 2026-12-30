@@ -114,7 +114,7 @@
 import { ref, reactive, onMounted } from 'vue'
 import api from '../utils/axios.js'
 import { ElMessage } from 'element-plus'
-import * as echarts from 'echarts'
+import { initEchartsInstance } from '@/utils/echartsLoader'
 import BaseTable from '@/components/BaseTable.vue'
 
 const activeTab = ref('apply')
@@ -178,11 +178,12 @@ const fetchStatisticsData = async () => {
   }
 }
 
-const renderChart = () => {
+const renderChart = async () => {
   const chartDom = document.getElementById('outsourcingStatisticsChart')
   if (!chartDom) return
 
-  const myChart = echarts.init(chartDom)
+  const myChart = await initEchartsInstance(chartDom)
+  if (!myChart || !chartDom.isConnected) return
   const option = {
     tooltip: {
       trigger: 'item'

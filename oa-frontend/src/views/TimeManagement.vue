@@ -66,7 +66,7 @@
                   </el-select>
                 </el-form-item>
                 <el-form-item label="日期范围">
-                  <el-date-picker v-model="approvalSearchForm.dateRange" type="daterange" range-separator="至"
+                  <OaDateRangePicker v-model="approvalSearchForm.dateRange" type="daterange" range-separator="至"
                     start-placeholder="开始日期" end-placeholder="结束日期" format="YYYY-MM-DD" value-format="YYYY-MM-DD"
                     clearable style="width: 300px" />
                 </el-form-item>
@@ -232,7 +232,7 @@
           <div class="batch-container">
             <div class="batch-header">
               <div class="batch-date-picker">
-                <el-date-picker style="width: 100%;" v-model="batchDateRange" type="daterange" range-separator="至"
+                <OaDateRangePicker style="width: 100%;" v-model="batchDateRange" type="daterange" range-separator="至"
                   start-placeholder="开始日期" end-placeholder="结束日期" format="YYYY-MM-DD" value-format="YYYY-MM-DD"
                   :default-value="getDefaultDateRangeDates()" @change="onBatchDateRangeChange" />
               </div>
@@ -301,6 +301,11 @@
                     </el-button>
                   </header>
                   <div :id="`mobile-batch-project-body-${project.id}`" class="mobile-batch-project__body">
+                    <div class="mobile-batch-quick-bar" role="group" aria-label="快捷填写工时">
+                      <button type="button" :disabled="batchLoading" @click="quickFillRowWithHours(project, 8)">全填8h</button>
+                      <button type="button" :disabled="batchLoading" @click="quickFillRowWithHours(project, 4)">全填4h</button>
+                      <button type="button" :disabled="batchLoading" @click="quickFillRowWithHours(project, 0)">清零</button>
+                    </div>
                     <div class="mobile-batch-project__days oa-mobile-date-grid">
                       <label v-for="date in batchDates" :key="`${project.id}-${date}`" class="mobile-batch-project__day">
                         <span>{{ formatDateLabel(date) }}</span>
@@ -311,6 +316,7 @@
                           :step="1"
                           :precision="0"
                           :controls="false"
+                          inputmode="numeric"
                           :disabled="!isWorkdayForDate(date)"
                           @change="validateUserDailyHours(date, project.hours[date], project.id)"
                         />
@@ -320,6 +326,19 @@
                   </div>
                 </article>
               </section>
+
+              <div
+                v-if="activeTab === 'batch' && batchProjects.length > 0"
+                class="mobile-batch-sticky-bar"
+                role="region"
+                aria-label="批量工时提交"
+              >
+                <div class="mobile-batch-sticky-bar__summary">
+                  <span>本批合计</span>
+                  <strong>{{ batchGrandTotalHours }} 小时</strong>
+                </div>
+                <el-button type="primary" :loading="batchLoading" @click="submitBatchTimeRecords">批量提交</el-button>
+              </div>
 
               <!-- 空状态显示 -->
               <div v-if="batchProjects.length === 0 && !batchLoading" class="batch-empty">
@@ -365,7 +384,7 @@
           <div class="statistics-container">
             <div class="statistics-header">
               <div class="statistics-filters">
-                <el-date-picker v-model="statisticsDateRange" type="daterange" range-separator="至"
+                <OaDateRangePicker v-model="statisticsDateRange" type="daterange" range-separator="至"
                   start-placeholder="开始日期" end-placeholder="结束日期" format="YYYY-MM-DD" value-format="YYYY-MM-DD"
                   :default-value="getDefaultDateRangeDates()" style="width: 300px" @change="onDateRangeChange" />
                 <el-select v-model="selectedProjectId" placeholder="选择项目" clearable
@@ -446,11 +465,12 @@ import { APP_CONFIG } from '../utils/config.js'
 import { ref, reactive, computed, onMounted, watch } from 'vue'
 import api from '../utils/axios.js'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import * as echarts from 'echarts'
+import { initEchartsInstance } from '@/utils/echartsLoader'
 import { useUserStore } from '../stores/user'
 import { ArrowDown, Calendar } from '@element-plus/icons-vue'
 import { useMobileDisclosure } from '@/composables/useMobileDisclosure'
 import BaseTable from '@/components/BaseTable.vue'
+import OaDateRangePicker from '@/components/OaDateRangePicker.vue'
 
 // 定义 tabs 数组，用于自定义 tabs 导航
 const tabs = [
@@ -1006,7 +1026,7 @@ const fetchStatisticsData = async () => {
   }
 }
 
-const initStatisticsChart = () => {
+const initStatisticsChart = async () => {
   try {
     console.log('开始初始化图表')
     const chartDom = document.getElementById('timeStatisticsChart')
@@ -1031,7 +1051,8 @@ const initStatisticsChart = () => {
 
     // 初始化图表
     console.log('初始化ECharts实例')
-    const myChart = echarts.init(chartDom)
+    const myChart = await initEchartsInstance(chartDom)
+    if (!myChart || !chartDom.isConnected) return
 
     const option = {
       tooltip: {
@@ -2016,6 +2037,45 @@ const quickFillRow = (project) => {
   }
 }
 
+const batchGrandTotalHours = computed(() =>
+  batchProjects.value.reduce((sum, project) => sum + calculateTotalHours(project.hours || {}), 0)
+)
+
+const quickFillRowWithHours = (project, targetHours) => {
+  if (!batchDates.value || batchDates.value.length === 0) {
+    ElMessage.warning('没有可填写的日期')
+    return
+  }
+
+  let filledCount = 0
+  batchDates.value.forEach((date) => {
+    if (!isWorkdayForDate(date)) return
+    if (targetHours === 0) {
+      project.hours[date] = 0
+      filledCount++
+      return
+    }
+    let otherProjectsHours = terminalProjectDailyHours.value[date] || 0
+    batchProjects.value.forEach((otherProject) => {
+      if (otherProject.id !== project.id) {
+        otherProjectsHours += otherProject.hours[date] || 0
+      }
+    })
+    const maxAllowedHours = Math.max(0, 8 - otherProjectsHours)
+    project.hours[date] = Math.min(targetHours, maxAllowedHours)
+    validateUserDailyHours(date, project.hours[date], project.id)
+    filledCount++
+  })
+
+  if (filledCount > 0) {
+    ElMessage.success(
+      targetHours === 0
+        ? `已清零项目 "${project.name}" ${filledCount} 个工作日的工时`
+        : `已为项目 "${project.name}" 批量填写 ${filledCount} 个工作日（目标 ${targetHours}h/天）`
+    )
+  }
+}
+
 // 监听项目选择变化
 watch(selectedProjectId, (newValue) => {
   console.log('选择的项目已更改:', newValue)
@@ -2601,7 +2661,76 @@ watch(activeTab, async (newTab) => {
   .mobile-time-record dt { color: var(--oa-text-secondary); }
   .mobile-time-record dd { margin: 0; color: var(--oa-text-regular); }
   .mobile-time-record footer { flex-wrap: wrap; padding-top: 12px; border-top: 1px solid var(--oa-border-lighter); }
-  .mobile-time-record footer :deep(.el-button) { flex: 1 1 calc(50% - 4px); margin-left: 0; min-height: 36px; }
+  .mobile-time-record footer :deep(.el-button) { flex: 1 1 calc(50% - 4px); margin-left: 0; min-height: 44px; }
   .mobile-time-records :deep(.el-pagination) { justify-self: center; }
+
+  .mobile-batch-projects {
+    padding-bottom: 84px;
+  }
+
+  .mobile-batch-quick-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 10px;
+  }
+
+  .mobile-batch-quick-bar button {
+    flex: 1 1 auto;
+    min-height: 36px;
+    padding: 4px 10px;
+    border: 1px solid var(--oa-border-base);
+    border-radius: 999px;
+    background: var(--oa-bg-secondary);
+    color: var(--oa-text-regular);
+    font-size: var(--oa-font-size-xs);
+    cursor: pointer;
+  }
+
+  .mobile-batch-quick-bar button:active {
+    border-color: var(--oa-primary-color);
+    color: var(--oa-primary-color);
+    background: var(--oa-primary-light-9);
+  }
+
+  .mobile-batch-sticky-bar {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: calc(var(--oa-mobile-nav-height) + env(safe-area-inset-bottom, 0px));
+    z-index: calc(var(--oa-z-index-navigation) + 10);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 10px 12px;
+    background: var(--oa-bg-white);
+    border-top: 1px solid var(--oa-border-light);
+    box-shadow: 0 -2px 10px rgba(0, 0, 0, 0.08);
+  }
+
+  .mobile-batch-sticky-bar__summary {
+    display: flex;
+    flex-direction: column;
+    font-size: var(--oa-font-size-xs);
+    color: var(--oa-text-secondary);
+  }
+
+  .mobile-batch-sticky-bar__summary strong {
+    font-size: var(--oa-font-size-md);
+    color: var(--oa-primary-color);
+  }
+
+  .mobile-batch-sticky-bar :deep(.el-button) {
+    min-height: 44px;
+    padding: 0 22px;
+  }
+}
+
+@media (min-width: 769px) {
+  .mobile-batch-quick-bar,
+  .mobile-batch-sticky-bar {
+    display: none;
+  }
 }
 </style>

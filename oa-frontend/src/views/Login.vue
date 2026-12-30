@@ -24,6 +24,11 @@
             name="username"
             type="text"
             placeholder="用户名"
+            autocomplete="username"
+            autocorrect="off"
+            autocapitalize="none"
+            spellcheck="false"
+            enterkeyhint="next"
             :disabled="loading"
             @keyup.enter="handleLogin"
           ></el-input>
@@ -34,6 +39,8 @@
             name="password"
             type="password"
             placeholder="密码"
+            autocomplete="current-password"
+            enterkeyhint="done"
             show-password
             :disabled="loading"
             @keyup.enter="handleLogin"
@@ -48,7 +55,10 @@
             ref="phoneInput"
             v-model="loginForm.phone"
             name="phone"
-            type="text"
+            type="tel"
+            inputmode="tel"
+            autocomplete="tel"
+            enterkeyhint="next"
             placeholder="手机号"
             :disabled="loading"
             maxlength="11"
@@ -61,6 +71,9 @@
               v-model="loginForm.code"
               name="code"
               type="text"
+              inputmode="numeric"
+              autocomplete="one-time-code"
+              enterkeyhint="done"
               placeholder="验证码"
               :disabled="loading"
               maxlength="6"
@@ -259,8 +272,10 @@ onMounted(() => {
   // 初始化主题
   initTheme()
 
-  // 自动聚焦用户名输入框
-  usernameInput.value?.focus()
+  // 仅桌面端自动聚焦用户名输入框，避免移动端打开页面强弹软键盘
+  if (typeof window !== 'undefined' && window.innerWidth > 768) {
+    usernameInput.value?.focus()
+  }
 })
 
 onUnmounted(() => {
@@ -275,6 +290,7 @@ onUnmounted(() => {
 <style scoped>
 .login-container {
   min-height: 100vh;
+  min-height: 100dvh;
   width: 100%;
   background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
   display: flex;
@@ -337,7 +353,8 @@ onUnmounted(() => {
   color: var(--oa-bg-white);
   border: none;
   font-weight: var(--oa-font-weight-medium);
-  height: 40px;
+  min-height: 44px;
+  height: 44px;
   font-size: var(--oa-font-size-base);
   transition: all var(--oa-transition-fast);
 }

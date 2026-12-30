@@ -69,6 +69,10 @@
       </template>
     </el-descriptions>
     <template #footer>
+      <template v-if="canAct && approval">
+        <el-button type="success" @click="handleApprove">同意</el-button>
+        <el-button type="danger" @click="handleReject">拒绝</el-button>
+      </template>
       <el-button @click="handleClose">关闭</el-button>
     </template>
   </el-dialog>
@@ -92,10 +96,14 @@ const props = defineProps({
   approval: {
     type: Object,
     default: null
+  },
+  canAct: {
+    type: Boolean,
+    default: false
   }
 })
 
-const emit = defineEmits(['close'])
+const emit = defineEmits(['close', 'approve', 'reject'])
 
 const dialogVisible = ref(props.visible)
 
@@ -130,6 +138,14 @@ const handleClose = () => {
   dialogVisible.value = false
   emit('close')
 }
+
+const handleApprove = () => {
+  emit('approve', props.approval)
+}
+
+const handleReject = () => {
+  emit('reject', props.approval)
+}
 </script>
 
 <style scoped>
@@ -137,6 +153,10 @@ const handleClose = () => {
   .approval-detail-dialog :deep(.el-dialog) {
     width: calc(100% - 24px) !important;
     margin: 12px auto;
+  }
+
+  .approval-detail-dialog :deep(.el-dialog__footer .el-button) {
+    min-height: 44px;
   }
 }
 </style>

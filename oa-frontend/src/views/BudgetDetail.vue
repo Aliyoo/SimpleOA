@@ -54,19 +54,19 @@
           </div>
 
           <el-row :gutter="20">
-            <el-col :span="8">
+            <el-col :xs="24" :sm="12" :md="8" :span="8">
               <div class="info-item">
                 <label>预算名称：</label>
                 <span>{{ budget.name }}</span>
               </div>
             </el-col>
-            <el-col :span="8">
+            <el-col :xs="24" :sm="12" :md="8" :span="8">
               <div class="info-item">
                 <label>所属项目：</label>
                 <span>{{ budget.project?.name || 'N/A' }}</span>
               </div>
             </el-col>
-            <el-col :span="8">
+            <el-col :xs="24" :sm="12" :md="8" :span="8">
               <div class="info-item">
                 <label>创建人：</label>
                 <span>{{ budget.createdBy?.realName || budget.createdBy?.name || budget.createdBy?.username || 'N/A' }}</span>
@@ -75,19 +75,19 @@
           </el-row>
 
           <el-row :gutter="20">
-            <el-col :span="8">
+            <el-col :xs="24" :sm="12" :md="8" :span="8">
               <div class="info-item">
                 <label>开始日期：</label>
                 <span>{{ formatDate(budget.startDate) }}</span>
               </div>
             </el-col>
-            <el-col :span="8">
+            <el-col :xs="24" :sm="12" :md="8" :span="8">
               <div class="info-item">
                 <label>结束日期：</label>
                 <span>{{ formatDate(budget.endDate) }}</span>
               </div>
             </el-col>
-            <el-col :span="8">
+            <el-col :xs="24" :sm="12" :md="8" :span="8">
               <div class="info-item">
                 <label>创建时间：</label>
                 <span>{{ formatDateTime(budget.createTime) }}</span>
@@ -112,19 +112,19 @@
           </div>
 
           <el-row :gutter="20">
-            <el-col :span="6">
+            <el-col :xs="12" :sm="12" :md="6" :span="6">
               <div class="stat-item">
                 <div class="stat-value">{{ formatCurrency(budget.totalAmount) }}</div>
                 <div class="stat-label">总预算</div>
               </div>
             </el-col>
-            <el-col :span="6">
+            <el-col :xs="12" :sm="12" :md="6" :span="6">
               <div class="stat-item">
                 <div class="stat-value">{{ formatCurrency(budget.usedAmount || 0) }}</div>
                 <div class="stat-label">已使用</div>
               </div>
             </el-col>
-            <el-col :span="6">
+            <el-col :xs="12" :sm="12" :md="6" :span="6">
               <div class="stat-item">
                 <div class="stat-value">
                   {{
@@ -138,7 +138,7 @@
                 <div class="stat-label">剩余金额</div>
               </div>
             </el-col>
-            <el-col :span="6">
+            <el-col :xs="12" :sm="12" :md="6" :span="6">
               <div class="stat-item">
                 <div class="stat-value">{{ calculateUsagePercentage(budget) }}%</div>
                 <div class="stat-label">使用率</div>
@@ -164,7 +164,7 @@
             </div>
           </template>
           <el-row :gutter="20">
-            <el-col :span="8">
+            <el-col :xs="24" :sm="12" :md="8" :span="8">
               <div class="synergy-item">
                 <div class="synergy-label">项目累计工时</div>
                 <div class="synergy-value">
@@ -172,7 +172,7 @@
                 </div>
               </div>
             </el-col>
-            <el-col :span="8">
+            <el-col :xs="24" :sm="12" :md="8" :span="8">
               <div class="synergy-item">
                 <div class="synergy-label">已签合同总额</div>
                 <div class="synergy-value">
@@ -180,7 +180,7 @@
                 </div>
               </div>
             </el-col>
-            <el-col :span="8">
+            <el-col :xs="24" :sm="12" :md="8" :span="8">
               <div class="synergy-item">
                 <div class="synergy-label">累计有效回款额</div>
                 <div class="synergy-value">
@@ -1132,5 +1132,34 @@ onMounted(() => {
 .no-data {
   padding: 50px 0;
   text-align: center;
+}
+
+@media (max-width: 768px) {
+  .detail-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .card-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .stat-item {
+    padding: 12px 4px;
+  }
+
+  .stat-value {
+    font-size: 1.4em;
+    overflow-wrap: anywhere;
+  }
+
+  .synergy-item {
+    padding: 10px 4px;
+  }
 }
 </style>

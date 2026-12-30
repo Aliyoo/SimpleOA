@@ -1,7 +1,23 @@
 <template>
   <div class="profile-container oa-page-container">
     <div class="oa-page-content">
-    <el-tabs v-model="activeTab">
+      <section class="mobile-profile-summary">
+        <div class="mobile-profile-summary__main">
+          <el-avatar :size="48" :src="userStore.user?.avatar || defaultAvatar" />
+          <div class="mobile-profile-summary__meta">
+            <h3>{{ userInfo.name || userStore.user?.realName || userInfo.username || '用户' }}</h3>
+            <p>{{ userRoleLabels.length ? userRoleLabels.join(' · ') : '普通成员' }}</p>
+          </div>
+        </div>
+        <div class="mobile-profile-summary__actions">
+          <div class="mobile-profile-action-row">
+            <span>外观主题</span>
+            <ThemeToggle mode="dropdown" />
+          </div>
+          <el-button type="danger" plain class="mobile-logout-btn" @click="handleLogout">退出登录</el-button>
+        </div>
+      </section>
+      <el-tabs v-model="activeTab">
       <el-tab-pane label="个人信息" name="info">
         <div class="oa-section-card">
           <div class="oa-section-header">
@@ -67,13 +83,33 @@
 </template>
 
 <script setup>
-import { ref, reactive, onMounted } from 'vue'
+import { computed, ref, reactive, onMounted } from 'vue'
+import { useRouter } from 'vue-router'
 import api from '../utils/axios.js'
 import { ElMessage } from 'element-plus'
 import { useUserStore } from '../stores/user'
+import ThemeToggle from '@/components/ThemeToggle.vue'
+import defaultAvatar from '@/assets/default-avatar.png'
+import { formatRoleLabel } from '@/utils/displayNames'
 
 const activeTab = ref('info')
+const router = useRouter()
 const userStore = useUserStore()
+
+const userRoleLabels = computed(() =>
+  (userStore.user?.roles || [])
+    .map((role) => formatRoleLabel(typeof role === 'string' ? role : role?.name))
+    .filter(Boolean)
+)
+
+const handleLogout = async () => {
+  try {
+    await userStore.logout()
+    router.push('/login')
+  } catch (error) {
+    console.error('Logout failed:', error)
+  }
+}
 
 const userInfo = reactive({
   id: null,
@@ -196,6 +232,10 @@ onMounted(() => {
   padding: 0;
 }
 
+.mobile-profile-summary {
+  display: none;
+}
+
 .info-form,
 .password-form {
   max-width: 600px;
@@ -203,6 +243,58 @@ onMounted(() => {
 }
 
 @media (max-width: 768px) {
+  .mobile-profile-summary {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    margin-bottom: 12px;
+    padding: 14px;
+    background: var(--oa-bg-card);
+    border: 1px solid var(--oa-border-light);
+    border-radius: var(--oa-border-radius-base);
+    box-shadow: var(--oa-shadow-sm);
+  }
+
+  .mobile-profile-summary__main {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+  }
+
+  .mobile-profile-summary__meta h3 {
+    margin: 0;
+    font-size: var(--oa-font-size-md);
+    color: var(--oa-text-primary);
+  }
+
+  .mobile-profile-summary__meta p {
+    margin: 4px 0 0;
+    font-size: var(--oa-font-size-sm);
+    color: var(--oa-text-secondary);
+  }
+
+  .mobile-profile-summary__actions {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding-top: 10px;
+    border-top: 1px solid var(--oa-border-light);
+  }
+
+  .mobile-profile-action-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: var(--oa-font-size-base);
+    color: var(--oa-text-regular);
+  }
+
+  .mobile-logout-btn {
+    width: 100%;
+    min-height: 44px;
+  }
+
   .info-form,
   .password-form {
     max-width: none;
@@ -232,6 +324,7 @@ onMounted(() => {
   .info-form :deep(.el-button),
   .password-form :deep(.el-button) {
     width: 100%;
+    min-height: 44px;
   }
 }
 </style>

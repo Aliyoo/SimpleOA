@@ -179,4 +179,57 @@ describe('MobileApprovalCards', () => {
     const viewButtons = wrapper.findAll('button').filter((b) => b.text() === '查看')
     expect(viewButtons).toHaveLength(2)
   })
+
+  it('支持预算初审与预算变更审批卡片展示及操作', async () => {
+    const budgetInitial = {
+      id: 41,
+      status: 'PENDING',
+      createTime: '2026-12-20T10:00:00',
+      requestType: 'BUDGET_APPROVAL',
+      budget: {
+        id: 7,
+        name: '2026年度实施预算',
+        version: 1,
+        totalAmount: 120000,
+        project: { name: '智慧政务一期' }
+      }
+    }
+    const budgetChange = {
+      id: 42,
+      status: 'PENDING',
+      createTime: '2026-12-21T10:00:00',
+      requestType: 'BUDGET_CHANGE',
+      budget: {
+        id: 8,
+        name: '2026年度实施预算',
+        version: 2,
+        totalAmount: 150000,
+        project: { name: '智慧政务二期' }
+      }
+    }
+
+    const wrapper = mountCards({
+      approvals: [budgetInitial, budgetChange],
+      requestType: 'BUDGET'
+    })
+
+    expect(wrapper.text()).toContain('预算初审 - 2026年度实施预算')
+    expect(wrapper.text()).toContain('智慧政务一期')
+    expect(wrapper.text()).toContain('v1')
+    expect(wrapper.text()).toContain('¥120000')
+    expect(wrapper.text()).toContain('预算变更 - 2026年度实施预算')
+    expect(wrapper.text()).toContain('智慧政务二期')
+    expect(wrapper.text()).toContain('v2')
+    expect(wrapper.text()).toContain('¥150000')
+
+    const viewButtons = wrapper.findAll('button').filter((b) => b.text() === '查看')
+    expect(viewButtons).toHaveLength(2)
+
+    await viewButtons[0].trigger('click')
+    expect(wrapper.emitted('view')[0][0]).toEqual(budgetInitial)
+
+    const approveButtons = wrapper.findAll('button').filter((b) => b.text() === '同意')
+    await approveButtons[1].trigger('click')
+    expect(wrapper.emitted('approve')[0][0]).toEqual(budgetChange)
+  })
 })

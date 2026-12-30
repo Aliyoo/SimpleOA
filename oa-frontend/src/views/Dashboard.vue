@@ -64,7 +64,14 @@
           </el-col>
 
           <el-col :xs="12" :sm="12" :md="6" :span="6">
-            <el-card shadow="hover" class="stat-card project-stat">
+            <el-card
+              shadow="hover"
+              class="stat-card project-stat stat-card--clickable"
+              role="button"
+              tabindex="0"
+              @click="router.push('/projects')"
+              @keydown.enter="router.push('/projects')"
+            >
               <div class="stat-icon">
                 <el-icon><FolderOpened /></el-icon>
               </div>
@@ -77,7 +84,14 @@
           </el-col>
 
           <el-col :xs="12" :sm="12" :md="6" :span="6">
-            <el-card shadow="hover" class="stat-card approval-stat">
+            <el-card
+              shadow="hover"
+              class="stat-card approval-stat stat-card--clickable"
+              role="button"
+              tabindex="0"
+              @click="router.push('/approvals')"
+              @keydown.enter="router.push('/approvals')"
+            >
               <div class="stat-icon">
                 <el-icon><DocumentChecked /></el-icon>
               </div>
@@ -90,7 +104,15 @@
           </el-col>
 
           <el-col :xs="12" :sm="12" :md="6" :span="6">
-            <el-card v-if="userStore.canViewBudget" shadow="hover" class="stat-card budget-stat">
+            <el-card
+              v-if="userStore.canViewBudget"
+              shadow="hover"
+              class="stat-card budget-stat stat-card--clickable"
+              role="button"
+              tabindex="0"
+              @click="router.push('/budget-management')"
+              @keydown.enter="router.push('/budget-management')"
+            >
               <div class="stat-icon">
                 <el-icon><Money /></el-icon>
               </div>
@@ -101,7 +123,15 @@
               </div>
             </el-card>
             <!-- 普通用户显示任务统计 -->
-            <el-card v-else shadow="hover" class="stat-card task-stat">
+            <el-card
+              v-else
+              shadow="hover"
+              class="stat-card task-stat stat-card--clickable"
+              role="button"
+              tabindex="0"
+              @click="router.push('/tasks')"
+              @keydown.enter="router.push('/tasks')"
+            >
               <div class="stat-icon">
                 <el-icon><DocumentChecked /></el-icon>
               </div>
@@ -202,7 +232,13 @@
       <!-- 审批流程和财务概览 -->
       <div class="bottom-section">
         <el-row :gutter="20">
-          <el-col :span="userStore.canViewBudget ? 12 : 24">
+          <el-col
+            class="dashboard-bottom-column"
+            :xs="24"
+            :sm="24"
+            :md="userStore.canViewBudget ? 12 : 24"
+            :span="userStore.canViewBudget ? 12 : 24"
+          >
             <el-card shadow="hover">
               <template #header>
                 <div class="card-header">
@@ -214,7 +250,7 @@
             </el-card>
           </el-col>
 
-          <el-col v-if="userStore.canViewBudget" :span="12">
+          <el-col v-if="userStore.canViewBudget" class="dashboard-bottom-column" :xs="24" :sm="24" :md="12" :span="12">
             <el-card shadow="hover">
               <template #header>
                 <div class="card-header">
@@ -255,8 +291,9 @@ import { computed, ref, onMounted, nextTick, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useUserStore } from '../stores/user'
 import { useTheme } from '@/composables/useTheme'
+import { useViewport } from '@/composables/useViewport'
 import api from '../utils/axios.js'
-import * as echarts from 'echarts'
+import { initEchartsInstance } from '@/utils/echartsLoader'
 import {
   User,
   FolderOpened,
@@ -277,6 +314,7 @@ const userStore = useUserStore()
 const router = useRouter()
 const currentUser = computed(() => userStore.user || {})
 const { isDarkMode, getThemeInfo } = useTheme()
+const { isMobile } = useViewport()
 
 const stats = ref({
   userCount: 0,
@@ -420,11 +458,12 @@ const getChartTheme = () => {
 }
 
 // 更新工时趋势图表
-const updateWorktimeChart = () => {
+const updateWorktimeChart = async () => {
   const chartElement = document.getElementById('worktimeChart')
   if (!chartElement) return
 
-  const chart = echarts.init(chartElement)
+  const chart = await initEchartsInstance(chartElement)
+  if (!chart || !chartElement.isConnected) return
   const theme = getChartTheme()
 
   chart.setOption({
@@ -509,12 +548,15 @@ const updateWorktimeChart = () => {
 }
 
 // 更新项目工时分布图表
-const updateProjectChart = () => {
+const updateProjectChart = async () => {
   const chartElement = document.getElementById('projectChart')
   if (!chartElement) return
 
-  const chart = echarts.init(chartElement)
+  const chart = await initEchartsInstance(chartElement)
+  if (!chart || !chartElement.isConnected) return
   const theme = getChartTheme()
+
+  const mobile = isMobile.value
 
   chart.setOption({
     backgroundColor: 'transparent',
@@ -536,24 +578,37 @@ const updateProjectChart = () => {
       },
       borderColor: theme.lineColor
     },
-    legend: {
-      type: 'scroll',
-      orient: 'vertical',
-      right: 10,
-      top: 20,
-      bottom: 20,
-      textStyle: {
-        color: theme.textColor,
-        width: 180,
-        overflow: 'truncate'
-      }
-    },
+    legend: mobile
+      ? {
+          type: 'scroll',
+          orient: 'horizontal',
+          bottom: 0,
+          left: 'center',
+          itemWidth: 10,
+          itemHeight: 10,
+          textStyle: {
+            color: theme.textColor,
+            fontSize: 11
+          }
+        }
+      : {
+          type: 'scroll',
+          orient: 'vertical',
+          right: 10,
+          top: 20,
+          bottom: 20,
+          textStyle: {
+            color: theme.textColor,
+            width: 180,
+            overflow: 'truncate'
+          }
+        },
     series: [
       {
         name: '项目工时',
         type: 'pie',
-        radius: '60%',
-        center: ['40%', '60%'],
+        radius: mobile ? '52%' : '60%',
+        center: mobile ? ['50%', '46%'] : ['40%', '60%'],
         data: projectStats.value,
         emphasis: {
           itemStyle: {
@@ -562,21 +617,26 @@ const updateProjectChart = () => {
             shadowColor: theme.textColor === '#E8E8E8' ? 'rgba(255, 255, 255, 0.5)' : 'rgba(0, 0, 0, 0.5)'
           }
         },
-        label: {
-          color: theme.textColor
-        }
+        label: mobile
+          ? { show: false }
+          : {
+              color: theme.textColor
+            },
+        labelLine: mobile ? { show: false } : undefined
       }
     ]
-  })
+  }, true)
 }
 
 // 更新审批统计图表
-const updateApprovalChart = () => {
+const updateApprovalChart = async () => {
   const chartElement = document.getElementById('approvalChart')
   if (!chartElement) return
 
-  const chart = echarts.init(chartElement)
+  const chart = await initEchartsInstance(chartElement)
+  if (!chart || !chartElement.isConnected) return
   const theme = getChartTheme()
+  const mobile = isMobile.value
 
   chart.setOption({
     backgroundColor: 'transparent',
@@ -598,18 +658,31 @@ const updateApprovalChart = () => {
       },
       borderColor: theme.lineColor
     },
-    legend: {
-      top: '10%',
-      textStyle: {
-        color: theme.textColor
-      }
-    },
+    legend: mobile
+      ? {
+          type: 'scroll',
+          orient: 'horizontal',
+          bottom: 0,
+          left: 'center',
+          itemWidth: 10,
+          itemHeight: 10,
+          textStyle: {
+            color: theme.textColor,
+            fontSize: 11
+          }
+        }
+      : {
+          top: '10%',
+          textStyle: {
+            color: theme.textColor
+          }
+        },
     series: [
       {
         name: '审批类型',
         type: 'pie',
-        radius: ['40%', '70%'],
-        center: ['50%', '60%'],
+        radius: mobile ? ['36%', '58%'] : ['40%', '70%'],
+        center: mobile ? ['50%', '46%'] : ['50%', '60%'],
         data: approvalStats.value,
         emphasis: {
           itemStyle: {
@@ -618,12 +691,15 @@ const updateApprovalChart = () => {
             shadowColor: theme.textColor === '#E8E8E8' ? 'rgba(255, 255, 255, 0.5)' : 'rgba(0, 0, 0, 0.5)'
           }
         },
-        label: {
-          color: theme.textColor
-        }
+        label: mobile
+          ? { show: false }
+          : {
+              color: theme.textColor
+            },
+        labelLine: mobile ? { show: false } : undefined
       }
     ]
-  })
+  }, true)
 }
 
 // 切换工时趋势时间段
@@ -683,9 +759,9 @@ const generateMockWorktimeTrends = (days) => {
   return trends
 }
 
-// 监听主题变化，重新渲染图表
+// 监听主题或视口断点变化，重新渲染图表
 watch(
-  isDarkMode,
+  [isDarkMode, isMobile],
   () => {
     nextTick(() => {
       updateWorktimeChart()
@@ -1017,10 +1093,23 @@ onMounted(() => {
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
 }
 
+.stat-card--clickable {
+  cursor: pointer;
+}
+
+.stat-card--clickable:focus-visible {
+  outline: 2px solid var(--oa-primary-color);
+  outline-offset: 2px;
+}
+
 /* 响应式设计 */
 @media (max-width: 768px) {
   .dashboard-container {
     padding: 0;
+  }
+
+  .dashboard-bottom-column {
+    margin-bottom: 12px;
   }
 
   .dashboard-header {

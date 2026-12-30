@@ -41,8 +41,45 @@
                   </el-tag>
                 </el-form-item>
 
+                <!-- 移动端快捷时段选择 -->
+                <el-form-item v-if="isMobile" label="快捷时段">
+                  <div class="mobile-leave-presets" role="group" aria-label="快捷请假时段">
+                    <button type="button" @click="applyLeavePreset('todayFull')">今日全天</button>
+                    <button type="button" @click="applyLeavePreset('todayMorning')">今日上午</button>
+                    <button type="button" @click="applyLeavePreset('todayAfternoon')">今日下午</button>
+                    <button type="button" @click="applyLeavePreset('tomorrowFull')">明日全天</button>
+                  </div>
+                </el-form-item>
+
                 <el-form-item label="开始时间" prop="startDate">
+                  <div v-if="isMobile" class="mobile-leave-datetime">
+                    <el-date-picker
+                      v-model="mobileStartDate"
+                      type="date"
+                      placeholder="选择开始日期"
+                      format="YYYY-MM-DD"
+                      value-format="YYYY-MM-DD"
+                      @change="syncLeaveDateTimes('start')"
+                    />
+                    <div class="mobile-half-day-group" role="group" aria-label="开始时段">
+                      <button
+                        type="button"
+                        :class="{ 'is-active': mobileStartHalf === '09:00' }"
+                        @click="setMobileHalf('start', '09:00')"
+                      >
+                        上午 09:00
+                      </button>
+                      <button
+                        type="button"
+                        :class="{ 'is-active': mobileStartHalf === '14:00' }"
+                        @click="setMobileHalf('start', '14:00')"
+                      >
+                        下午 14:00
+                      </button>
+                    </div>
+                  </div>
                   <el-date-picker
+                    v-else
                     v-model="leaveForm.startDate"
                     type="datetime"
                     placeholder="选择开始时间"
@@ -52,13 +89,51 @@
                 </el-form-item>
 
                 <el-form-item label="结束时间" prop="endDate">
+                  <div v-if="isMobile" class="mobile-leave-datetime">
+                    <el-date-picker
+                      v-model="mobileEndDate"
+                      type="date"
+                      placeholder="选择结束日期"
+                      format="YYYY-MM-DD"
+                      value-format="YYYY-MM-DD"
+                      @change="syncLeaveDateTimes('end')"
+                    />
+                    <div class="mobile-half-day-group" role="group" aria-label="结束时段">
+                      <button
+                        type="button"
+                        :class="{ 'is-active': mobileEndHalf === '12:00' }"
+                        @click="setMobileHalf('end', '12:00')"
+                      >
+                        上午 12:00
+                      </button>
+                      <button
+                        type="button"
+                        :class="{ 'is-active': mobileEndHalf === '18:00' }"
+                        @click="setMobileHalf('end', '18:00')"
+                      >
+                        下午 18:00
+                      </button>
+                    </div>
+                  </div>
                   <el-date-picker
+                    v-else
                     v-model="leaveForm.endDate"
                     type="datetime"
                     placeholder="选择结束时间"
                     format="YYYY-MM-DD HH:mm"
                     value-format="YYYY-MM-DD HH:mm"
                   />
+                </el-form-item>
+
+                <el-form-item v-if="estimatedLeaveDays > 0" label="预计天数">
+                  <div class="leave-estimate-hint">
+                    <el-tag :type="isLeaveOverBalance ? 'danger' : 'success'">
+                      预计请假：{{ estimatedLeaveDays }} 天
+                    </el-tag>
+                    <span v-if="isLeaveOverBalance" class="leave-estimate-warning">
+                      超出剩余余额（剩余 {{ currentBalance.remainingDays }} 天）
+                    </span>
+                  </div>
                 </el-form-item>
 
                 <el-form-item label="请假原因" prop="reason">
@@ -101,7 +176,7 @@
             <h3 class="oa-section-title">{{ new Date().getFullYear() }}年请假余额</h3>
           </div>
           <el-row :gutter="20">
-            <el-col v-for="balance in leaveBalances" :key="balance.leaveType" :span="6">
+            <el-col v-for="balance in leaveBalances" :key="balance.leaveType" :xs="24" :sm="12" :md="6" :span="6">
               <el-card class="balance-card">
                 <template #header>
                   <span>{{ getLeaveTypeLabel(balance.leaveType) }}</span>
@@ -137,7 +212,7 @@
         <div class="tab-content" v-if="activeTab === 'statistics'">
           <div class="statistics-container">
           <div class="filter-container oa-filter-card">
-            <el-date-picker
+            <OaDateRangePicker
               v-model="statisticsDateRange"
               type="monthrange"
               range-separator="至"
@@ -156,7 +231,7 @@
               <h3 class="oa-section-title">统计汇总</h3>
             </div>
             <el-row :gutter="20">
-              <el-col :span="6">
+              <el-col :xs="12" :sm="12" :md="6" :span="6">
                 <el-card class="summary-card">
                   <div class="card-content">
                     <div class="card-title">总请假天数</div>
@@ -164,7 +239,7 @@
                   </div>
                 </el-card>
               </el-col>
-              <el-col :span="6">
+              <el-col :xs="12" :sm="12" :md="6" :span="6">
                 <el-card class="summary-card">
                   <div class="card-content">
                     <div class="card-title">请假次数</div>
@@ -172,7 +247,7 @@
                   </div>
                 </el-card>
               </el-col>
-              <el-col :span="6">
+              <el-col :xs="12" :sm="12" :md="6" :span="6">
                 <el-card class="summary-card">
                   <div class="card-content">
                     <div class="card-title">通过率</div>
@@ -180,7 +255,7 @@
                   </div>
                 </el-card>
               </el-col>
-              <el-col :span="6">
+              <el-col :xs="12" :sm="12" :md="6" :span="6">
                 <el-card class="summary-card">
                   <div class="card-content">
                     <div class="card-title">最常用类型</div>
@@ -222,10 +297,13 @@ import { ref, reactive, computed, onMounted, watch, nextTick, onUnmounted } from
 import { useRoute } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import api from '../utils/axios.js'
-import * as echarts from 'echarts'
+import { initEchartsInstance } from '@/utils/echartsLoader'
 import { APP_CONFIG } from '../utils/config.js'
 import BaseTable from '@/components/BaseTable.vue'
+import OaDateRangePicker from '@/components/OaDateRangePicker.vue'
+import { useViewport } from '@/composables/useViewport'
 import { formatLeaveStatus, formatLeaveType, getLeaveStatusTagType } from '../utils/format.js'
+const { isMobile } = useViewport()
 const route = useRoute()
 const isChildRoute = computed(() => Boolean(route?.name && route.name !== 'LeaveManagement'))
 const activeTab = ref('apply')
@@ -237,6 +315,109 @@ const leaveForm = reactive({
   endDate: '',
   reason: ''
 })
+
+const mobileStartDate = ref('')
+const mobileEndDate = ref('')
+const mobileStartHalf = ref('09:00')
+const mobileEndHalf = ref('18:00')
+
+const formatYmd = (date) => {
+  const y = date.getFullYear()
+  const m = String(date.getMonth() + 1).padStart(2, '0')
+  const d = String(date.getDate()).padStart(2, '0')
+  return `${y}-${m}-${d}`
+}
+
+const syncLeaveDateTimes = (changedSide) => {
+  if (mobileStartDate.value && mobileEndDate.value && mobileEndDate.value < mobileStartDate.value) {
+    if (changedSide === 'start') {
+      mobileEndDate.value = mobileStartDate.value
+    } else {
+      mobileStartDate.value = mobileEndDate.value
+    }
+  }
+  leaveForm.startDate = mobileStartDate.value ? `${mobileStartDate.value} ${mobileStartHalf.value}` : ''
+  leaveForm.endDate = mobileEndDate.value ? `${mobileEndDate.value} ${mobileEndHalf.value}` : ''
+  if (
+    leaveForm.startDate &&
+    leaveForm.endDate &&
+    leaveForm.endDate < leaveForm.startDate
+  ) {
+    if (changedSide === 'start') {
+      mobileEndHalf.value = '18:00'
+      leaveForm.endDate = `${mobileEndDate.value} ${mobileEndHalf.value}`
+    } else {
+      mobileStartHalf.value = '09:00'
+      leaveForm.startDate = `${mobileStartDate.value} ${mobileStartHalf.value}`
+    }
+  }
+}
+
+const setMobileHalf = (side, time) => {
+  if (side === 'start') {
+    mobileStartHalf.value = time
+  } else {
+    mobileEndHalf.value = time
+  }
+  syncLeaveDateTimes(side)
+}
+
+const applyLeavePreset = (preset) => {
+  const today = new Date()
+  const tomorrow = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1)
+  const todayStr = formatYmd(today)
+  const tomorrowStr = formatYmd(tomorrow)
+
+  if (preset === 'todayFull') {
+    mobileStartDate.value = todayStr
+    mobileEndDate.value = todayStr
+    mobileStartHalf.value = '09:00'
+    mobileEndHalf.value = '18:00'
+  } else if (preset === 'todayMorning') {
+    mobileStartDate.value = todayStr
+    mobileEndDate.value = todayStr
+    mobileStartHalf.value = '09:00'
+    mobileEndHalf.value = '12:00'
+  } else if (preset === 'todayAfternoon') {
+    mobileStartDate.value = todayStr
+    mobileEndDate.value = todayStr
+    mobileStartHalf.value = '14:00'
+    mobileEndHalf.value = '18:00'
+  } else if (preset === 'tomorrowFull') {
+    mobileStartDate.value = tomorrowStr
+    mobileEndDate.value = tomorrowStr
+    mobileStartHalf.value = '09:00'
+    mobileEndHalf.value = '18:00'
+  }
+  syncLeaveDateTimes('start')
+}
+
+const estimatedLeaveDays = computed(() => {
+  if (!leaveForm.startDate || !leaveForm.endDate) return 0
+  const startMatch = String(leaveForm.startDate).match(/^(\d{4}-\d{2}-\d{2})\s+(\d{2}):(\d{2})/)
+  const endMatch = String(leaveForm.endDate).match(/^(\d{4}-\d{2}-\d{2})\s+(\d{2}):(\d{2})/)
+  if (!startMatch || !endMatch) return 0
+  const startDay = new Date(`${startMatch[1]}T00:00:00`)
+  const endDay = new Date(`${endMatch[1]}T00:00:00`)
+  const diffDays = Math.round((endDay - startDay) / (24 * 3600 * 1000))
+  if (diffDays < 0) return 0
+  const startHour = Number(startMatch[2])
+  const endHour = Number(endMatch[2])
+  const startSlot = startHour >= 13 ? 0.5 : 0
+  const endSlot = endHour <= 13 ? 0.5 : 1
+  const total = diffDays + endSlot - startSlot
+  return total > 0 ? Math.round(total * 2) / 2 : 0
+})
+
+const isLeaveOverBalance = computed(
+  () =>
+    Boolean(
+      leaveForm.leaveType &&
+        currentBalance.value &&
+        typeof currentBalance.value.remainingDays === 'number' &&
+        estimatedLeaveDays.value > currentBalance.value.remainingDays
+    )
+)
 
 const leaveTypes = ref([
   { value: 'ANNUAL_LEAVE', label: '年假' },
@@ -320,15 +501,17 @@ const fetchStatisticsData = async () => {
   }
 }
 
-const renderChart = () => {
+const renderChart = async () => {
   const chartDom = document.getElementById('leaveStatisticsChart')
   if (!chartDom) return
 
   if (chartInstance) {
     chartInstance.dispose()
+    chartInstance = null
   }
-  
-  chartInstance = echarts.init(chartDom)
+
+  chartInstance = await initEchartsInstance(chartDom)
+  if (!chartInstance || !chartDom.isConnected) return
   const option = {
     tooltip: {
       trigger: 'item'
@@ -380,6 +563,10 @@ const submitLeave = async () => {
       endDate: '',
       reason: ''
     })
+    mobileStartDate.value = ''
+    mobileEndDate.value = ''
+    mobileStartHalf.value = '09:00'
+    mobileEndHalf.value = '18:00'
     fetchMyApplicationsList()
   } catch (error) {
     console.error('请假申请错误:', error)
@@ -582,9 +769,7 @@ watch(isChildRoute, (inChild, wasInChild) => {
 
   .balance-container :deep(.el-col),
   .summary-cards :deep(.el-col) {
-    width: 50%;
-    max-width: 50%;
-    margin-bottom: var(--oa-spacing-sm);
+    margin-bottom: 12px;
   }
 
   .balance-card {
@@ -604,5 +789,69 @@ watch(isChildRoute, (inChild, wasInChild) => {
     width: 100%;
     margin-left: 0 !important;
   }
+
+  .mobile-leave-presets {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .mobile-leave-presets button {
+    min-height: 40px;
+    padding: 6px 10px;
+    border: 1px solid var(--oa-border-base);
+    border-radius: var(--oa-border-radius-base);
+    background: var(--oa-bg-secondary);
+    color: var(--oa-text-regular);
+    font-size: var(--oa-font-size-sm);
+    cursor: pointer;
+  }
+
+  .mobile-leave-presets button:active {
+    background: var(--oa-primary-light-9);
+    border-color: var(--oa-primary-color);
+    color: var(--oa-primary-color);
+  }
+
+  .mobile-leave-datetime {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .mobile-half-day-group {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .mobile-half-day-group button {
+    min-height: 44px;
+    border: 1px solid var(--oa-border-base);
+    border-radius: var(--oa-border-radius-base);
+    background: var(--oa-bg-white);
+    color: var(--oa-text-regular);
+    font-size: var(--oa-font-size-sm);
+    cursor: pointer;
+  }
+
+  .mobile-half-day-group button.is-active {
+    background: var(--oa-primary-light-9);
+    border-color: var(--oa-primary-color);
+    color: var(--oa-primary-color);
+    font-weight: var(--oa-font-weight-medium);
+  }
+}
+
+.leave-estimate-hint {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.leave-estimate-warning {
+  font-size: var(--oa-font-size-sm);
+  color: var(--oa-danger-color);
 }
 </style>

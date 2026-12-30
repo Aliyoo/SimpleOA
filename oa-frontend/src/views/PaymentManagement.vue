@@ -37,7 +37,7 @@
               <el-option label="已作废" value="VOID" />
             </el-select>
 
-            <el-date-picker
+            <OaDateRangePicker
               v-model="filters.dateRange"
               type="daterange"
               range-separator="至"
@@ -114,7 +114,7 @@
         <el-tab-pane label="月度看板" name="statistics">
           <div class="statistics-container">
             <div class="oa-filter-card collection-filter">
-              <el-date-picker
+              <OaDateRangePicker
                 v-model="statisticsDateRange"
                 type="monthrange"
                 range-separator="至"
@@ -193,7 +193,7 @@
               <el-option v-for="project in projectList" :key="project.id" :label="project.name" :value="project.id" />
             </el-select>
 
-            <el-date-picker
+            <OaDateRangePicker
               v-model="reportFilters.dateRange"
               type="daterange"
               range-separator="至"
@@ -395,9 +395,10 @@
 <script setup>
 import { computed, nextTick, onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
-import * as echarts from 'echarts'
+import { initEchartsInstance } from '@/utils/echartsLoader'
 import api from '../utils/axios.js'
 import BaseTable from '@/components/BaseTable.vue'
+import OaDateRangePicker from '@/components/OaDateRangePicker.vue'
 import { useUserStore } from '@/stores/user'
 import { canManageProjectFinancials } from '@/utils/projectFinancials'
 
@@ -654,11 +655,11 @@ const fetchStatisticsData = async () => {
   }
 }
 
-const renderChart = () => {
+const renderChart = async () => {
   const chartDom = document.getElementById('paymentStatisticsChart')
   if (!chartDom || !statisticsData.value.length) return
-  const existing = echarts.getInstanceByDom(chartDom)
-  const myChart = existing || echarts.init(chartDom)
+  const myChart = await initEchartsInstance(chartDom)
+  if (!myChart || !chartDom.isConnected) return
   myChart.setOption({
     tooltip: { trigger: 'item' },
     legend: { orient: 'vertical', left: 'left' },

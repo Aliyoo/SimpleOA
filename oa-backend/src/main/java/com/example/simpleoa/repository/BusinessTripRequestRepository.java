@@ -69,4 +69,10 @@ public interface BusinessTripRequestRepository extends JpaRepository<BusinessTri
     
     // 按状态查询（使用枚举）
     List<BusinessTripRequest> findByStatus(BusinessTripStatus status);
+
+    // 仪表盘：当前用户指定状态的出差数量
+    long countByApplicantIdAndStatus(Long applicantId, BusinessTripStatus status);
+
+    // 仪表盘：当前用户近期出差申请
+    List<BusinessTripRequest> findTop5ByApplicantIdOrderByCreateTimeDesc(Long applicantId);
 }

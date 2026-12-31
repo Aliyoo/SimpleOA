@@ -105,4 +105,19 @@ public interface ReimbursementRequestRepository extends JpaRepository<Reimbursem
         ReimbursementStatus getStatus();
         BigDecimal getTotalAmount();
     }
+
+    // 仪表盘：按时间范围统计有效报销金额与笔数（排除指定状态如 DRAFT/REJECTED）
+    @Query("SELECT COUNT(r), COALESCE(SUM(r.totalAmount), 0) FROM ReimbursementRequest r " +
+           "WHERE r.createTime >= :start AND r.createTime <= :end " +
+           "AND r.status NOT IN :excludedStatuses")
+    List<Object[]> sumAndCountByCreateTimeBetweenExcludingStatuses(
+            @Param("start") LocalDateTime start,
+            @Param("end") LocalDateTime end,
+            @Param("excludedStatuses") List<ReimbursementStatus> excludedStatuses);
+
+    // 仪表盘：当前用户处于指定状态的报销数量
+    long countByApplicantIdAndStatusIn(Long applicantId, List<ReimbursementStatus> statuses);
+
+    // 仪表盘：当前用户近期报销申请
+    List<ReimbursementRequest> findTop5ByApplicantIdOrderByCreateTimeDesc(Long applicantId);
 }

@@ -69,4 +69,13 @@ public interface LeaveRepository extends JpaRepository<LeaveRequest, Long> {
     // 按申请人和年份查询
     @Query("SELECT lr FROM LeaveRequest lr WHERE lr.applicant.id = :userId AND YEAR(lr.startDate) = :year")
     List<LeaveRequest> findByApplicantIdAndYear(@Param("userId") Long userId, @Param("year") Integer year);
+
+    // 仪表盘：当前用户处于指定状态的请假数量
+    long countByApplicantIdAndStatusIn(Long applicantId, List<LeaveStatus> statuses);
+
+    // 仪表盘：当前用户近期请假申请
+    List<LeaveRequest> findTop5ByApplicantIdOrderByCreateTimeDesc(Long applicantId);
+
+    // 仪表盘：按创建时间范围统计请假申请数量
+    long countByCreateTimeBetween(LocalDateTime start, LocalDateTime end);
 }

@@ -631,4 +631,36 @@ public interface WorkTimeRecordRepository extends JpaRepository<WorkTimeRecord, 
            "ORDER BY totalHours DESC")
     List<Object[]> getProjectStatusAggregatedStats(@Param("startDate") LocalDate startDate,
                                                   @Param("endDate") LocalDate endDate);
+
+    // 仪表盘：按日期聚合个人工时（标准 JPQL，兼容 MySQL/H2）
+    @Query("SELECT w.date, SUM(w.hours) FROM WorkTimeRecord w " +
+           "WHERE w.user.id = :userId AND w.date BETWEEN :startDate AND :endDate " +
+           "GROUP BY w.date ORDER BY w.date ASC")
+    List<Object[]> sumDailyHoursByUserAndDateRange(@Param("userId") Long userId,
+                                                   @Param("startDate") LocalDate startDate,
+                                                   @Param("endDate") LocalDate endDate);
+
+    // 仪表盘：按日期聚合全员/团队工时（标准 JPQL，兼容 MySQL/H2）
+    @Query("SELECT w.date, SUM(w.hours) FROM WorkTimeRecord w " +
+           "WHERE w.date BETWEEN :startDate AND :endDate " +
+           "GROUP BY w.date ORDER BY w.date ASC")
+    List<Object[]> sumDailyHoursByDateRange(@Param("startDate") LocalDate startDate,
+                                            @Param("endDate") LocalDate endDate);
+
+    // 仪表盘：按项目聚合个人工时
+    @Query("SELECT w.project.name, SUM(w.hours) FROM WorkTimeRecord w " +
+           "WHERE w.user.id = :userId AND w.project IS NOT NULL " +
+           "AND w.date BETWEEN :startDate AND :endDate " +
+           "GROUP BY w.project.id, w.project.name ORDER BY SUM(w.hours) DESC")
+    List<Object[]> sumProjectHoursByUserAndDateRange(@Param("userId") Long userId,
+                                                     @Param("startDate") LocalDate startDate,
+                                                     @Param("endDate") LocalDate endDate);
+
+    // 仪表盘：按项目聚合全员/团队工时
+    @Query("SELECT w.project.name, SUM(w.hours) FROM WorkTimeRecord w " +
+           "WHERE w.project IS NOT NULL " +
+           "AND w.date BETWEEN :startDate AND :endDate " +
+           "GROUP BY w.project.id, w.project.name ORDER BY SUM(w.hours) DESC")
+    List<Object[]> sumProjectHoursByDateRange(@Param("startDate") LocalDate startDate,
+                                              @Param("endDate") LocalDate endDate);
 }

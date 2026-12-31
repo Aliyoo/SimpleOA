@@ -49,14 +49,16 @@ public class DashboardController {
 
     /**
      * 获取工时趋势数据
-     * @param days 统计天数
+     * @param days 统计天数（7-90）
+     * @param scope 统计范围：personal 或 team
      * @return 工时趋势数据
      */
     @GetMapping("/worktime-trends")
     public ResponseEntity<Map<String, Object>> getWorktimeTrends(
-            @RequestParam(defaultValue = "30") int days) {
+            @RequestParam(defaultValue = "30") int days,
+            @RequestParam(defaultValue = "personal") String scope) {
         try {
-            Map<String, Object> trends = dashboardService.getWorktimeTrends(days);
+            Map<String, Object> trends = dashboardService.getWorktimeTrends(days, scope);
             return ResponseEntity.ok(trends);
         } catch (Exception e) {
             logger.error("获取工时趋势数据失败", e);
@@ -69,12 +71,16 @@ public class DashboardController {
 
     /**
      * 获取项目统计数据
+     * @param scope 统计范围：personal 或 team
+     * @param days 统计天数
      * @return 项目统计数据
      */
     @GetMapping("/project-stats")
-    public ResponseEntity<Map<String, Object>> getProjectStats() {
+    public ResponseEntity<Map<String, Object>> getProjectStats(
+            @RequestParam(defaultValue = "personal") String scope,
+            @RequestParam(defaultValue = "30") int days) {
         try {
-            Map<String, Object> stats = dashboardService.getProjectStats();
+            Map<String, Object> stats = dashboardService.getProjectStats(scope, days);
             return ResponseEntity.ok(stats);
         } catch (Exception e) {
             logger.error("获取项目统计数据失败", e);
@@ -87,17 +93,36 @@ public class DashboardController {
 
     /**
      * 获取审批统计数据
+     * @param scope 统计范围：personal 或 team
      * @return 审批统计数据
      */
     @GetMapping("/approval-stats")
-    public ResponseEntity<Map<String, Object>> getApprovalStats() {
+    public ResponseEntity<Map<String, Object>> getApprovalStats(
+            @RequestParam(defaultValue = "personal") String scope) {
         try {
-            Map<String, Object> stats = dashboardService.getApprovalStats();
+            Map<String, Object> stats = dashboardService.getApprovalStats(scope);
             return ResponseEntity.ok(stats);
         } catch (Exception e) {
             logger.error("获取审批统计数据失败", e);
             Map<String, Object> errorResponse = new HashMap<>();
             errorResponse.put("error", "Failed to get approval stats");
+            errorResponse.put("message", e.getMessage());
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(errorResponse);
+        }
+    }
+
+    /**
+     * 获取仪表盘工作台明细数据（待我审批、我的近期申请、假期余额、待办任务）
+     */
+    @GetMapping("/workbench")
+    public ResponseEntity<Map<String, Object>> getWorkbench() {
+        try {
+            Map<String, Object> workbench = dashboardService.getWorkbenchData();
+            return ResponseEntity.ok(workbench);
+        } catch (Exception e) {
+            logger.error("获取仪表盘工作台数据失败", e);
+            Map<String, Object> errorResponse = new HashMap<>();
+            errorResponse.put("error", "Failed to get dashboard workbench");
             errorResponse.put("message", e.getMessage());
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(errorResponse);
         }

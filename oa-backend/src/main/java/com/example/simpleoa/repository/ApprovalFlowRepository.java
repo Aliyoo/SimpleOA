@@ -455,4 +455,24 @@ public interface ApprovalFlowRepository extends JpaRepository<ApprovalFlow, Long
             @Param("status") String status,
             @Param("projectId") Long projectId,
             Pageable pageable);
+
+    // 仪表盘：待审批计数与按类型分布
+    long countByApproverIdAndStatus(Long approverId, String status);
+
+    long countByApproverIdAndStatusAndCreateTimeBetween(Long approverId, String status, Date startDate, Date endDate);
+
+    long countByStatus(String status);
+
+    long countByStatusAndCreateTimeBetween(String status, Date startDate, Date endDate);
+
+    @Query("SELECT af.requestType, COUNT(af) FROM ApprovalFlow af " +
+           "WHERE af.approver.id = :approverId AND af.status = :status " +
+           "GROUP BY af.requestType")
+    List<Object[]> countByApproverIdAndStatusGroupByRequestType(@Param("approverId") Long approverId,
+                                                                @Param("status") String status);
+
+    @Query("SELECT af.requestType, COUNT(af) FROM ApprovalFlow af " +
+           "WHERE af.status = :status " +
+           "GROUP BY af.requestType")
+    List<Object[]> countByStatusGroupByRequestType(@Param("status") String status);
 }

@@ -89,27 +89,25 @@ const router = createRouter({
           path: 'budget-expense-management',
           name: 'BudgetExpenseManagement',
           component: () => import('@/views/BudgetExpenseManagement.vue'),
-          meta: { requiresAuth: true, pageTitle: '预算支出管理' },
-          children: [
-            {
-              path: 'new',
-              name: 'BudgetCreate',
-              component: () => import('@/views/BudgetForm.vue'),
-              meta: { requiresAuth: true, pageTitle: '新建预算' }
-            },
-            {
-              path: ':id',
-              name: 'BudgetDetail',
-              component: () => import('@/views/BudgetDetail.vue'),
-              meta: { requiresAuth: true, pageTitle: '预算详情' }
-            },
-            {
-              path: 'edit/:id',
-              name: 'BudgetEdit',
-              component: () => import('@/views/BudgetForm.vue'),
-              meta: { requiresAuth: true, pageTitle: '编辑预算' }
-            }
-          ]
+          meta: { requiresAuth: true, pageTitle: '预算支出管理' }
+        },
+        {
+          path: 'budget-expense-management/new',
+          name: 'BudgetCreate',
+          component: () => import('@/views/BudgetForm.vue'),
+          meta: { requiresAuth: true, pageTitle: '新建预算' }
+        },
+        {
+          path: 'budget-expense-management/:id',
+          name: 'BudgetDetail',
+          component: () => import('@/views/BudgetDetail.vue'),
+          meta: { requiresAuth: true, pageTitle: '预算详情' }
+        },
+        {
+          path: 'budget-expense-management/edit/:id',
+          name: 'BudgetEdit',
+          component: () => import('@/views/BudgetForm.vue'),
+          meta: { requiresAuth: true, pageTitle: '编辑预算' }
         },
         {
           path: 'performance-management',
@@ -348,6 +346,9 @@ const routePermissionMap = {
   PaymentManagement: 'payment:view',
   ProjectReportDashboard: 'budget:view',
   BudgetManagement: 'budget:view',
+  BudgetDetail: 'budget:view',
+  BudgetCreate: 'budget:view',
+  BudgetEdit: 'budget:view',
   BudgetExpenseManagement: 'budget:expense:view',
   PerformanceManagement: 'performance:view',
   TimeManagement: 'time:view',

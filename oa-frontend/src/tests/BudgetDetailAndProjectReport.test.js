@@ -31,4 +31,12 @@ describe('P3-A BudgetDetail and P3-C ProjectReportDashboard', () => {
     expect(reportDashboardSource).toContain("responseType: 'blob'")
     expect(reportDashboardSource).toContain('导出 Excel')
   })
+
+  it('BudgetManagement navigates to standalone BudgetDetail route', () => {
+    const budgetManagementSource = readSource('src/views/BudgetManagement.vue')
+    expect(budgetManagementSource).not.toContain('查看预算详情功能待实现')
+    expect(budgetManagementSource).toContain("name: 'BudgetDetail'")
+    expect(routerSource).toContain("path: 'budget-expense-management/:id'")
+    expect(routerSource).toContain("BudgetDetail: 'budget:view'")
+  })
 })

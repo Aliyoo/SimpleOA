@@ -380,6 +380,7 @@
 
 <script setup>
 import { ref, reactive, computed, onMounted } from 'vue'
+import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { ArrowDown } from '@element-plus/icons-vue'
 import api from '../utils/axios.js'
@@ -388,6 +389,7 @@ import BaseTable from '@/components/BaseTable.vue'
 
 // --- Refs and Reactive Variables ---
 
+const router = useRouter()
 const userStore = useUserStore()
 const activeTab = ref('budgetList')
 
@@ -854,10 +856,9 @@ const handleDeleteBudget = async (item) => {
   }
 }
 
-// Placeholder for view budget detail (could open a new page or dialog)
-const handleViewBudget = () => {
-  ElMessage.info('查看预算详情功能待实现')
-  // Example: router.push(`/budget/detail/${item.id}`);
+const handleViewBudget = (item) => {
+  if (!item?.id) return
+  router.push({ name: 'BudgetDetail', params: { id: item.id } })
 }
 
 // Alert Methods
